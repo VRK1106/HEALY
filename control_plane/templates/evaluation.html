@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body %}<h1>Evaluation</h1>
+<p class="muted">Scenario set is self-authored and small. It is not a benchmark score.</p>
+{% if scenarios %}<p>Models: {% for k, v in scenarios.models.items() %}{{ k }}={{ v }} {% endfor %}. Approvals in the run were given by the harness standing in for a human.</p>
+<table><tr>{% for c in scenarios.columns %}<th>{{ c }}</th>{% endfor %}</tr>{% for row in scenarios.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</table>
+<h2>Summary</h2><ul>{% for k, v in scenarios.summary.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>
+{% else %}<p class="muted">No scenario run uploaded yet. Run <code>make eval</code>.</p>{% endif %}
+<h2>No-fault soak</h2>{% if soak %}<p>{{ soak.minutes }} minutes of variable load: {{ soak.false_incidents }} false incident(s), {{ soak.per_hour }} per hour.</p>{% else %}<p class="muted">Not run yet.</p>{% endif %}
+{% endblock %}

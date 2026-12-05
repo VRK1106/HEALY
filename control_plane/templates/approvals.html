@@ -1,0 +1,10 @@
+{% set refresh = true %}{% extends "base.html" %}
+{% block body %}<h1>Approvals</h1>
+{% for a in approvals %}<section><h2>{{ a.data.action }} on {{ a.data.target }} <span class="badge">{{ a.status }}</span></h2>
+<p><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a>{% if a.status == 'pending' %}, times out in {{ [0, (a.expires - now)|round|int]|max }} s (a timeout is a deny){% else %}, {{ a.decided_by }} via {{ a.channel }}{% endif %}</p>
+{% if a.status == 'pending' %}<p><strong>Dry run:</strong> {{ a.data.dry_run }}</p><ul>{% for r in a.data.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+<p class="muted">Evidence:</p><ul>{% for e in a.data.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+{% if a.data.untrusted %}<p class="bad">Untrusted content detected in the evidence.</p>{% endif %}
+{% if writer %}{% for kind, label in [('approve','Approve'),('deny','Deny')] %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="approval_id" value="{{ a.id }}"><button>{{ label }}</button></form> {% endfor %}{% else %}<p class="muted">Sign in to decide.</p>{% endif %}{% endif %}
+</section>{% else %}<p class="muted">Nothing has needed approval.</p>{% endfor %}
+{% endblock %}

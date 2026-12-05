@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel{% block title %}{% endblock %}</title><link rel="stylesheet" href="/static/app.css">
+<script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script></head>
+<body>
+<nav aria-label="Main"><strong>Sentinel</strong><a href="/">Overview</a><a href="/incidents">Incidents</a><a href="/approvals">Approvals</a>
+<a href="/audit">Actions &amp; audit</a><a href="/knowledge">Knowledge</a><a href="/insights">Insights</a><a href="/evaluation">Evaluation</a>
+{% if read_only %}<span class="muted">read-only (no CONTROL_TOKEN set)</span>
+{% elif not writer %}<form class="inline" method="post" action="/login"><label>Token <input type="password" name="token" required></label> <button>Sign in</button></form>
+{% else %}<span class="muted">signed in</span>{% endif %}</nav>
+{% block live %}
+<main id="live" {% if refresh %}hx-get="{{ request.url }}" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML"{% endif %}>
+<p role="status">{% if health.online %}<span class="ok">Laptop agent: online</span>, {{ health.age_s }} s ago{% elif health.age_s is none %}<span class="warning">Laptop agent: never connected</span>{% else %}<span class="bad">LAPTOP AGENT OFFLINE</span>, last seen {{ health.age_s }} s ago. Data below is the last known state.{% endif %}{% if health.backlog %} Resyncing {{ health.backlog }} events.{% endif %}</p>
+{% block body %}{% endblock %}
+</main>
+{% endblock %}
+</body></html>

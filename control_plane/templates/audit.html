@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}<h1>Actions &amp; audit</h1>
+<form method="get"><label>Actor <select name="actor">{% for a in ['', 'sentinel', 'llm', 'human'] %}<option value="{{ a }}" {% if a == actor %}selected{% endif %}>{{ a or 'all' }}</option>{% endfor %}</select></label> <button>Filter</button> <button name="check" value="true">Verify hash chain</button></form>
+{% if chain %}<p class="{{ 'ok' if chain.ok else 'bad' }}" role="status">{{ 'Chain intact' if chain.ok else 'CHAIN BROKEN' }}: {{ chain.detail }}</p>{% endif %}
+<table><tr><th>#</th><th>UTC</th><th>Incident</th><th>Event</th><th>Actor</th><th>Detail</th><th>Hash</th></tr>
+{% for e in events %}<tr><td>{{ e.id }}</td><td>{{ e.ts|clock }}</td><td>{% if e.incident_id != '-' %}<a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% endif %}</td><td>{{ e.type }}</td><td>{{ e.actor }}</td><td>{{ (e.payload_json|fromjson).get('summary','') }}</td><td class="chip">{{ e.hash[:10] }}</td></tr>{% endfor %}</table>
+{% endblock %}

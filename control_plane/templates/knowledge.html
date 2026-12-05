@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body %}<h1>Knowledge base</h1>
+<form method="get"><label>Search <input name="q" value="{{ q }}"></label> <button>Search</button> <span class="muted">keyword search here; the agent ranks by embedding</span></form>
+<h2>Action success (Laplace estimate)</h2>
+<table><tr><th>Symptom</th><th>Action</th><th>Worked</th><th>Failed</th><th>Estimate</th></tr>
+{% for r in stats %}<tr><td>{{ r.symptom }}</td><td>{{ r.action }}</td><td>{{ r.s }}</td><td>{{ r.f }}</td><td>{{ r.estimate }}</td></tr>{% endfor %}</table>
+<h2>Runbooks and past incidents</h2>
+<table><tr><th>Kind</th><th>Title</th><th>Text</th><th>Source</th></tr>
+{% for d in docs %}<tr><td>{{ d.kind }}</td><td>{{ d.title }}</td><td>{{ d.text }}</td><td>{{ d.source }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Nothing synced yet.</td></tr>{% endfor %}</table>
+<p><a href="/api/export/preferences">Export preference pairs (JSONL)</a>: the hook for a future AutoScientist DPO run, which needs at least 12,000 pairs. Sentinel does not learn online.</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% set refresh = true %}{% extends "base.html" %}
+{% block body %}<h1>Insights (lite)</h1>
+<h2>Time to exhaustion</h2><ul>{% set any = false %}{% for n, s in (health.snapshot.get('services') or {}).items() %}{% if s.tte_s %}<li class="bad">{{ n }}: memory limit in about {{ (s.tte_s/60)|round(1) }} min (Theil-Sen slope)</li>{% endif %}{% else %}<li class="muted">No data.</li>{% endfor %}</ul>
+<h2>Rightsizing hints (illustrative)</h2><ul>{% for n, s in (health.snapshot.get('services') or {}).items() %}{% if s.rightsizing %}<li>{{ n }}: {{ s.rightsizing }}</li>{% endif %}{% endfor %}</ul>
+<h2>LLM tokens and credits per incident</h2>
+<table><tr><th>Incident</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Adaption credits</th></tr>
+{% for u in usage %}<tr><td>{{ u.incident or '-' }}</td><td>{{ u.model }}</td><td>{{ u['in'] }}</td><td>{{ u.out }}</td><td>{{ '%.5f'|format(u.credits) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No model calls recorded (rules-only mode records none).</td></tr>{% endfor %}</table>
+{% set m = health.snapshot.get('models') or {} %}<p class="muted">Model per role: {% for k, v in m.items() %}{{ k }}={{ v }} {% endfor %}</p>
+{% endblock %}

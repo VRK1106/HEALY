@@ -1,0 +1,47 @@
+{% set refresh = true %}{% extends "base.html" %}
+{% block title %} {{ i.id }}{% endblock %}
+{% block body %}
+<h1>{{ i.id }} <span class="badge {{ i.severity }}">{{ i.severity }}</span> <span class="badge">{{ i.status }}</span></h1>
+<p>{{ i.raw_alerts }} anomalies &rarr; 1 incident. Services: {{ i.services|join(', ') }}. Suspected root: <strong>{{ i.root }}</strong>. Symptom: {{ i.get('symptom','-') }}.</p>
+{% if (i.get('injection') or {}).get('flag') %}<p class="bad"><span class="badge">untrusted content</span> The logs contain text that looks like injected instructions (+3 risk):</p>
+<pre>{{ i.injection.lines|join('\n') }}</pre>{% endif %}
+
+<h2>Evidence</h2>
+<table><tr><th>ID</th><th>Kind</th><th>Observation</th></tr>
+{% for e in i.evidence.values() %}<tr id="{{ e.id }}"><td class="chip">{{ e.id }}</td><td>{{ e.kind }}</td><td>{{ e.text }}</td></tr>{% endfor %}</table>
+{% set svc = (health.snapshot.get('services') or {}).get(i.root) %}
+{% if svc %}<p>{% for key, series in svc.series.items() %}{{ key }} {{ sparkline(series, key) }} {% endfor %}</p>{% endif %}
+{% if i.get('templates') %}<h2>Log templates</h2><table><tr><th>Count</th><th>Sample (redacted)</th></tr>{% for t in i.templates %}<tr><td>{{ t.count }}</td><td><code>{{ t.sample }}</code></td></tr>{% endfor %}</table>{% endif %}
+
+<h2>AI root-cause analysis</h2>
+{% set rca = i.get('rca') %}{% if rca %}
+<p class="muted">Source: {{ rca.source }}. Self-consistency: {{ rca.consistency.get('level') }}{% if rca.consistency.get('votes') %} ({{ rca.consistency.agree }}/{{ rca.consistency.votes }} votes){% endif %}.
+Grounding: {{ i.grounding.grounded }}/{{ i.grounding.claims }} claims supported by evidence.</p>
+{% for h in rca.hypotheses %}<h3>{{ loop.index }}. {{ h.component }}: {{ h.fault_type }} (confidence {{ '%.2f'|format(h.confidence) }})</h3><ul>
+{% for c in h.claims %}<li>{{ c.text }} {% for e in c.evidence_ids %}<a class="chip" href="#{{ e }}">{{ e }}</a> {% endfor %}{% if not c.grounded %}<span class="bad">not grounded: {{ c.why_not }}</span>{% endif %}</li>{% endfor %}</ul>{% endfor %}
+{% else %}<p class="muted">Not run yet.</p>{% endif %}
+{% if i.get('similar') %}<h3>Similar past incidents</h3><ul>{% for s in i.similar %}<li>{{ s.text }} <span class="muted">({{ s.source }}, similarity {{ s.similarity }})</span></li>{% endfor %}</ul>{% endif %}
+
+<h2>Plan and risk</h2>
+<table><tr><th>Action</th><th>Verdict</th><th>Why</th><th>Dry run</th></tr>
+{% for p in i.get('plan_history', []) %}<tr><td>{{ p.action }} &rarr; {{ p.target }}<br><span class="muted">{{ p.source }}</span></td><td class="{{ p.decision }}"><span class="badge">{{ p.decision }}</span> {{ p.score }}</td><td>{% for r in p.reasons %}{{ r }}<br>{% endfor %}</td><td>{{ p.dry_run }}</td></tr>{% endfor %}
+{% for r in i.get('rejected', []) %}<tr><td>{{ r.action }} &rarr; {{ r.target }}<br><span class="muted">{{ r.model }}</span></td><td class="REJECT"><span class="badge">REJECT</span></td><td>not in the registry</td><td>-</td></tr>{% endfor %}</table>
+
+<h2>Approvals</h2>
+{% for a in approvals %}<p><strong>{{ a.data.action }} on {{ a.data.target }}</strong>: <span class="badge">{{ a.status }}</span>{% if a.decided_by %} by {{ a.decided_by }} via {{ a.channel }} at {{ a.decided_at|clock }} UTC{% endif %}
+{% if a.status == 'pending' %} <a href="/approvals">decide</a>{% endif %}</p>{% else %}<p class="muted">None needed so far.</p>{% endfor %}
+
+<h2>Attempts ladder</h2>
+{% for a in i.get('attempts_log', []) %}<h3>{{ loop.index }}. {{ a.action }} &rarr; {{ a.target }} <span class="badge {{ a.result }}">{{ a.result }}</span></h3>
+{% set r = a.get('report') %}{% if r %}<p>p-value {{ r.p_value }}, effect size (median ratio) {{ r.effect_size }}. Error rate {{ r.post.error_rate }} (baseline {{ r.baseline.error_rate }}). p95 {{ r.post.p95 }} ms (baseline {{ r.baseline.p95 }} ms). Soak {{ r.get('soak_seconds') }} s, a demo setting; production would use longer windows.</p>
+{{ latency_chart(r) }}{% endif %}{% for reason in a.reasons %}<div class="muted">{{ reason }}</div>{% endfor %}
+{% else %}<p class="muted">No action yet.</p>{% endfor %}
+
+<h2>Timeline (from the hash-chained log)</h2>
+<table><tr><th>UTC</th><th>Event</th><th>Actor</th><th>Detail</th></tr>
+{% for e in events %}<tr><td>{{ e.ts|clock }}</td><td>{{ e.type }}</td><td>{{ e.actor }}</td><td>{{ (e.payload_json|fromjson).get('summary','') }}</td></tr>{% endfor %}</table>
+
+<h2>Recovery report</h2>
+{% if i.get('postmortem') %}<p><a href="/incidents/{{ i.id }}/postmortem.md">Export Markdown</a></p><pre>{{ i.postmortem }}</pre>{% else %}<p class="muted">Written when the incident ends.</p>{% endif %}
+{% if usage %}<p class="muted">LLM use: {% for u in usage %}{{ u.role }} {{ u.model }} {{ u.tokens_in }}/{{ u.tokens_out }} tokens; {% endfor %}</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% set refresh = true %}{% extends "base.html" %}
+{% block body %}<h1>Incidents</h1>
+<table><tr><th>Incident</th><th>Severity</th><th>Services</th><th>Status</th><th>Time to classify</th><th>Time to resolve</th><th>Attempts</th><th>Alerts compressed</th></tr>
+{% for i in incidents %}{% set t = i.get('timings') or {} %}<tr><td><a href="/incidents/{{ i.id }}">{{ i.id }}</a><br><span class="muted">{{ i.opened|clock }} UTC</span></td>
+<td class="{{ i.severity }}">{{ i.severity }}</td><td>{{ i.services|join(', ') }}</td><td>{{ i.status }}</td>
+<td>{% if t.classified and t.detected %}{{ (t.classified - t.detected)|round|int }} s after detection{% else %}-{% endif %}</td>
+<td>{% if t.resolved and t.detected %}{{ (t.resolved - t.detected)|round|int }} s after detection{% else %}-{% endif %}</td>
+<td>{{ i.get('attempts_log', [])|length }}</td><td>{{ i.raw_alerts }} &rarr; 1</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No incidents yet.</td></tr>{% endfor %}</table>
+{% endblock %}

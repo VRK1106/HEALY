@@ -1,0 +1,18 @@
+:root{--bg:#fff;--fg:#1a1c1e;--muted:#5f6368;--line:#dadce0;--green:#1e7d32;--amber:#8a5a00;--red:#b3261e;--base:#6b7280;--soak:#1557c0}
+@media(prefers-color-scheme:dark){:root{--bg:#121416;--fg:#e6e8ea;--muted:#a0a6ad;--line:#33373c;--green:#6fd07f;--amber:#f0b84b;--red:#ff8a80;--base:#a0a6ad;--soak:#8ab4f8}}
+body{font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:0 auto;max-width:1100px;padding:0 16px 48px}
+nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}
+a{color:var(--soak)} h1{font-size:20px} h2{font-size:16px;margin-top:28px}
+table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.tiles{display:flex;flex-wrap:wrap;gap:10px} .tile{border:1px solid var(--line);border-left:5px solid var(--green);border-radius:6px;padding:8px 12px;min-width:150px}
+.tile.amber{border-left-color:var(--amber)} .tile.red{border-left-color:var(--red)} .tile.quarantined{border-left-color:var(--red);background:repeating-linear-gradient(45deg,transparent,transparent 6px,rgba(179,38,30,.12) 6px,rgba(179,38,30,.12) 12px)}
+.badge{display:inline-block;border:1px solid currentColor;border-radius:10px;padding:0 8px;font-size:12px}
+.SAFE,.PASS,.ok{color:var(--green)} .RISKY,.warning,.TIMED_OUT,.DENIED{color:var(--amber)} .REJECT,.FAIL,.WORSE,.critical,.bad{color:var(--red)}
+.muted{color:var(--muted)} pre{white-space:pre-wrap;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
+.chip{font-family:monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;text-decoration:none}
+:target{outline:2px solid var(--soak)}
+svg .node{fill:var(--bg);stroke:var(--green);stroke-width:2} svg .node.amber{stroke:var(--amber)} svg .node.red{stroke:var(--red)} svg .node.quarantined{fill:url(#hatch);stroke:var(--red)}
+svg text{fill:var(--fg);font-size:12px} polyline.base{stroke:var(--base);stroke-dasharray:4 3} polyline.soak{stroke:var(--soak)}
+.key.base{color:var(--base)} .key.base::before{content:"- - "} .key.soak{color:var(--soak)} .key.soak::before{content:"\2014 "}
+figure{margin:6px 0} svg{max-width:100%}
+form.inline{display:inline} button,input,select{font:inherit;padding:4px 10px}

@@ -1,0 +1,24 @@
+{% set refresh = true %}{% extends "base.html" %}
+{% block body %}{% set s = health.snapshot %}
+<h1>Overview</h1>
+<p>Run mode <strong>{{ s.get('mode','?') }}</strong>
+{% if writer %}{% for m in ['ReadOnly','Review','Autonomous'] %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="mode"><input type="hidden" name="mode" value="{{ m }}"><button {% if m == s.get('mode') %}disabled{% endif %}>{{ m }}</button></form> {% endfor %}{% endif %}</p>
+{% set b = s.get('budget') or {} %}
+<p>Action budget <meter min="0" max="{{ b.get('limit',5) }}" value="{{ b.get('used',0) }}">{{ b.get('used',0) }}</meter> {{ b.get('used',0) }}/{{ b.get('limit',5) }} in 10 minutes.
+Circuit breaker: {% if b.get('breaker_open') %}<span class="bad">OPEN (suggest only)</span>{% else %}<span class="ok">closed</span>{% endif %}.
+Telegram: {{ 'on' if s.get('telegram') else 'off' }}.
+Redacted before any hosted call: {% for k,v in (s.get('redaction') or {}).items() %}{{ v }} {{ k }} {% else %}nothing yet{% endfor %}</p>
+<h2>Service health</h2>
+<div class="tiles">{% for name, svc in (s.get('services') or {}).items() %}<div class="tile {{ svc.state }}">
+<strong>{{ name }}</strong> <span class="badge">{{ svc.state }}</span><br><span class="muted">{{ svc.healthy }}/{{ svc.replicas }} healthy</span>
+{% for key, label in [('latency_p95_ms','p95 ms'),('error_rate','errors'),('cpu_pct','CPU %'),('mem_pct','memory %')] %}{% if svc.series.get(key) %}<br>{{ label }} {{ sparkline(svc.series[key], name ~ ' ' ~ label) }} {{ '%.3g'|format(svc.series[key][-1]) }}{% endif %}{% endfor %}
+{% if svc.tte_s is not none and svc.tte_s is defined %}<br><span class="badge bad">OOM in about {{ (svc.tte_s/60)|round(1) }} min</span>{% endif %}
+</div>{% else %}<p class="muted">No data from the agent yet.</p>{% endfor %}</div>
+<h2>Topology</h2>{{ topology(s) }}
+{% if quarantine %}<h2>Quarantined</h2>{% for q in quarantine %}<p><strong class="bad">{{ q }}</strong>
+{% if writer %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="release"><input type="hidden" name="component" value="{{ q }}"><button>Release</button></form>{% endif %}</p>{% endfor %}{% endif %}
+<h2>Open incidents (by priority)</h2>
+<table><tr><th>Incident</th><th>Priority</th><th>Severity</th><th>Status</th><th>Root</th><th>Alerts</th></tr>
+{% for i in incidents %}<tr><td><a href="/incidents/{{ i.id }}">{{ i.id }}</a></td><td>{{ i.priority }}</td><td class="{{ i.severity }}">{{ i.severity }}</td><td>{{ i.status }}</td><td>{{ i.root }}</td><td>{{ i.raw_alerts }} anomalies &rarr; 1 incident</td></tr>
+{% else %}<tr><td colspan="6" class="muted">None open.</td></tr>{% endfor %}</table>
+{% endblock %}
