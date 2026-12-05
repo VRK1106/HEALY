@@ -1,0 +1,3 @@
+Write a short blameless postmortem from the facts given. Do not invent events, numbers or causes. The
+timeline is added by code, so do not repeat it. Say plainly what Sentinel got wrong, including failed
+actions. Plain English, no hype.
