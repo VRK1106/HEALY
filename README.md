@@ -103,6 +103,10 @@ only on a machine and application you own.
 - One laptop, one demo application with injected faults. Not tested on real production traffic.
 - Faults, detector thresholds, rules and test scenarios share one author, so results are optimistic.
 - Verification soaks for 60 s; slow-returning faults can pass and then reopen.
+- A fault already present while the detectors warm up (the first minute after start or reset) is learned as normal
+  and not reported. Start from a healthy application.
+- The database is initialised only on an empty volume. After changing `deploy/postgres-init.sql`, run
+  `docker compose up -d --force-recreate --renew-anon-volumes postgres`.
 - Regex redaction and injection heuristics are partial defences.
 - The dashboard is readable by anyone who can reach it; only writes need the token.
 - The dashboard loads htmx from a public CDN.

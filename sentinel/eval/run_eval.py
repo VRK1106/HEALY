@@ -45,6 +45,10 @@ def calm(seconds: float):
     """Clean slate, then quiet traffic so detectors warm up and a fresh baseline exists."""
     tasks.reset(stats=True)
     time.sleep(seconds)
+    # A broken stack would be learned as normal and every result after it would be meaningless.
+    broken = [r.status_code for _ in range(10) if (r := httpx.get(f"{tasks.GATEWAY}/api/order", timeout=15)).is_error]
+    if broken:
+        raise RuntimeError(f"baseline is not healthy: {len(broken)}/10 orders failed with {sorted(set(broken))}")
 
 
 def run_one(case: dict, seed: int, router) -> tuple[list, dict]:
