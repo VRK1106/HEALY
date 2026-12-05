@@ -43,8 +43,8 @@ class Balancer:
         with self.lock:
             return list(self.stats)
 
-    def pick(self) -> str:
-        ips = self.replicas()
+    def pick(self, skip: set[str] = frozenset()) -> str:
+        ips = [ip for ip in self.replicas() if ip not in skip]
         if not ips:
             raise NoReplicas(self.host)
         if random.random() < EXPLORE:
@@ -54,19 +54,25 @@ class Balancer:
                                             self.stats[ip][1], random.random()))
 
     def request(self, method: str, path: str, **kwargs) -> httpx.Response:
-        ip = self.pick()
-        with self.lock:
-            self.stats.setdefault(ip, [0.0, 0])[1] += 1
-        start = time.perf_counter()
-        try:
-            return self.client.request(method, f"http://{ip}:{self.port}{path}", **kwargs)
-        except httpx.ConnectError as exc:
-            self.refreshed = 0.0
-            raise NoReplicas(self.host) from exc
-        finally:
-            took = time.perf_counter() - start
+        refused: set[str] = set()
+        while True:
+            ip = self.pick(refused)                      # NoReplicas once every address refused
             with self.lock:
-                if ip in self.stats:
-                    ewma, flying = self.stats[ip]
-                    self.stats[ip] = [took if ewma == 0 else ewma * (1 - DECAY) + took * DECAY,
-                                      max(0, flying - 1)]
+                self.stats.setdefault(ip, [0.0, 0])[1] += 1
+            start = time.perf_counter()
+            failed = False
+            try:
+                return self.client.request(method, f"http://{ip}:{self.port}{path}", **kwargs)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                # nothing was sent, so another replica (a new one may not be listening yet) is safe to try
+                failed = True
+                refused.add(ip)
+                self.refreshed = 0.0
+            finally:
+                took = time.perf_counter() - start
+                with self.lock:
+                    if ip in self.stats:
+                        ewma, flying = self.stats[ip]
+                        if not failed:
+                            ewma = took if ewma == 0 else ewma * (1 - DECAY) + took * DECAY
+                        self.stats[ip] = [ewma, max(0, flying - 1)]

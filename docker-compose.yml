@@ -24,7 +24,7 @@ services:
     <<: *demo
     image: sentinel-inventory:${INVENTORY_TAG:-good}
     build: {context: ., dockerfile: demo_app/Dockerfile, args: {SERVICE: inventory}}
-    environment: {BUILD_VARIANT: "${INVENTORY_TAG:-good}", WORK_ITERATIONS: "6000"}
+    environment: {BUILD_VARIANT: "${INVENTORY_TAG:-good}", WORK_ITERATIONS: "130000"}
     depends_on: [postgres, redis]
     cpu_period: 100000
     cpu_quota: 50000          # half a core, so two busy threads saturate it

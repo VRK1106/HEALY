@@ -101,6 +101,14 @@ class Router:
                 return False
         return classify
 
+    def warm(self) -> None:
+        """Load the local model now, so the first incident does not pay the cold start."""
+        for provider, model in self.chain("triage"):
+            try:
+                self.providers[provider].chat(model, "Reply with OK.", "ping")
+            except Exception as exc:
+                log.warning("warm-up of %s failed: %s", model, type(exc).__name__)
+
     def available(self) -> dict:
         roles = ("triage", "investigator", "planner", "judge", "reporter")
         return {role: next((m for _, m in self.chain(role)), "rules") for role in roles}

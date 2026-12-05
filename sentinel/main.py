@@ -51,6 +51,7 @@ def main():
     log.info("sentinel-core up: mode=%s models=%s telegram=%s cloud=%s", engine.mode, llm.available(),
              notifier.enabled, "render" if configured(s) else "local stand-in")
 
+    threading.Thread(target=llm.warm, daemon=True).start()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     workers = [threading.Thread(target=engine.work, args=(stop,), daemon=True)]
