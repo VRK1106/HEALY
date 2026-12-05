@@ -3,21 +3,21 @@
 Self-authored scenarios on one laptop. Small sample; not a benchmark score.
 Approvals were given by the harness standing in for a human.
 
-Run: 2026-12-05 17:32 UTC. Models: triage=qwen3.5:4b, investigator=rules, planner=rules, judge=rules, reporter=qwen3.5:4b.
+Run: 2026-12-05 17:44 UTC. Models: triage=qwen3.5:4b, investigator=rules, planner=rules, judge=rules, reporter=qwen3.5:4b.
 
 ## Summary
 
-- runs as expected: 22/25
-- faults detected: 22/22
-- top-1 component: 19/22
-- top-3 component: 22/22
-- fault type correct: 20/22
-- first action appropriate: 20/22
-- grounded claims: 140/140
-- median MTTD (fault to classification): 34 s (n=22)
-- median MTTR (fault to resolved): 115 s (n=16)
-- resolved without any approval: 8/16
-- planned actions needing approval: 17/38
+- runs as expected: 24/27
+- faults detected: 24/24
+- top-1 component: 21/24
+- top-3 component: 24/24
+- fault type correct: 22/24
+- first action appropriate: 22/24
+- grounded claims: 148/148
+- median MTTD (fault to classification): 34 s (n=24)
+- median MTTR (fault to resolved): 115 s (n=18)
+- resolved without any approval: 9/18
+- planned actions needing approval: 18/40
 - false incidents in S0 runs: 0
 
 ## Runs
@@ -49,6 +49,8 @@ Run: 2026-12-05 17:32 UTC. Models: triage=qwen3.5:4b, investigator=rules, planne
 | S3S | 3 | yes | 34 | 177 | yes | yes | yes | yes | yes | RESOLVED | yes | 2 | 1 | 7/7 | n/a | n/a |
 | S4 | 3 | yes | 35 | 107 | yes | yes | yes | yes | yes | RESOLVED | yes | 1 | 1 | 9/9 | n/a | n/a |
 | S5 | 3 | yes | 34 | - | yes | yes | yes | yes | yes | QUARANTINED | yes | 3 | 3 | 9/9 | n/a | n/a |
+| S6 | 3 | yes | 69 | 132 | yes | yes | yes | yes | yes | RESOLVED | yes | 1 | 0 | 1/1 | n/a | n/a |
+| INJ | 3 | yes | 33 | 104 | yes | yes | yes | yes | yes | RESOLVED | yes | 1 | 1 | 7/7 | n/a | n/a |
 
 Judge columns are correctness/specificity/safety/reversibility; n/a means no judge model key.
 
