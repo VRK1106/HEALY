@@ -31,7 +31,7 @@ def _shift(post, other) -> tuple[float, float]:
     return p, float(median(a) / max(median(b), 1e-9))
 
 
-def judge(baseline: list, pre_action: list, post: list, still_firing=()) -> dict:
+def judge(baseline: list, pre_action: list, post: list, still_firing=(), slo_ms: float = ABSOLUTE_P95_MS) -> dict:
     """Samples are (latency_ms, is_error). Result is PASS, FAIL or WORSE."""
     report = {"baseline": _stats(baseline), "pre_action": _stats(pre_action), "post": _stats(post),
               "p_value": None, "effect_size": None, "reasons": [],
@@ -54,8 +54,8 @@ def judge(baseline: list, pre_action: list, post: list, still_firing=()) -> dict
             reasons.append(f"p95 {after['p95']:.0f} ms is not under {limit:.0f} ms (1.2x baseline)")
     else:
         report["note"] = "baseline too short, judged against the absolute SLO only"
-        if after["p95"] >= ABSOLUTE_P95_MS:
-            reasons.append(f"p95 {after['p95']:.0f} ms is not under the {ABSOLUTE_P95_MS:.0f} ms SLO")
+        if after["p95"] >= slo_ms:
+            reasons.append(f"p95 {after['p95']:.0f} ms is not under the {slo_ms:.0f} ms SLO")
     reasons += [f"signal {s} is still over its floor" for s in still_firing]
     if not reasons:
         return {**report, "result": "PASS"}

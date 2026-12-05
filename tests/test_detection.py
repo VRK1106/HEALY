@@ -116,3 +116,14 @@ def test_metrics_quantile_and_cold_start():
     assert quantile({0.1: 50, 0.5: 100, float("inf"): 100}, 0.95) == pytest.approx(0.46)
     assert classify_cloud(4000, [200, 180]) == "COLD_START"
     assert classify_cloud(4000, [3900, 4100]) == "SLOW"
+
+
+def test_a_slow_leak_still_crosses_the_memory_floor():
+    d, f = Detector(), MemoryForecast()
+    flagged = []
+    values = [7.0] * 20 + [7 + 3.3 * i for i in range(1, 28)]
+    for i, v in enumerate(values):
+        ts = 1000 + 5 * i
+        growing = f.push("orders", ts, v) is not None
+        flagged.append(d.push("orders", "mem_pct", ts, v, frozen=growing)[0])
+    assert flagged[-1]

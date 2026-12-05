@@ -12,7 +12,7 @@ from .audit.sync import Sync
 from .collect.docker_stats import DockerHost
 from .config import Settings
 from .engine import Engine
-from .kb.seed import seed
+from .kb.seed import load_invented, seed
 from .llm.router import Router
 from .notify.telegram_bot import Telegram
 from .store import Store
@@ -47,6 +47,8 @@ def main():
     engine = Engine(s, store, host, llm, notifier, redis_client=flags,
                     render=RenderClient(s) if configured(s) else None)
     seed(store, llm)
+    if added := load_invented(store, llm, f"{s.project_dir}/data/adaption"):
+        log.info("loaded %d invented knowledge rows", added)
     engine.recover()
     log.info("sentinel-core up: mode=%s models=%s telegram=%s cloud=%s", engine.mode, llm.available(),
              notifier.enabled, "render" if configured(s) else "local stand-in")

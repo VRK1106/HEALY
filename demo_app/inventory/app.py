@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from common.service import flag, flags, make_app
 
 app, log = make_app("inventory")
-DSN = os.getenv("DATABASE_URL", "postgresql://app:app@postgres:5432/shop")
+DSN = os.getenv("DATABASE_URL", "postgresql://stock:stock@postgres:5432/shop")
 VARIANT = os.getenv("BUILD_VARIANT", "good")
 WORK_ITERATIONS = int(os.getenv("WORK_ITERATIONS", "130000"))
 _burning = threading.Event()

@@ -27,7 +27,7 @@ class Series:
         self.baseline: deque[tuple[float, float]] = deque()
         self.streak: list[float] = []   # timestamps of consecutive flagged samples
 
-    def push(self, ts: float, value: float) -> tuple[bool, float]:
+    def push(self, ts: float, value: float, frozen: bool = False) -> tuple[bool, float]:
         """Returns (persistently anomalous, z). Samples over the floor never enter the baseline."""
         while self.baseline and ts - self.baseline[0][0] > WINDOW_S:
             # keep enough history to judge against, even through a long incident
@@ -42,7 +42,7 @@ class Series:
             self.streak.append(ts)
         else:
             self.streak = []
-            if value <= self.floor:
+            if value <= self.floor and not frozen:
                 self.baseline.append((ts, value))
         return len(self.streak) >= PERSIST, z
 
@@ -55,9 +55,10 @@ class Detector:
     def __init__(self):
         self.series: dict[tuple[str, str], Series] = {}
 
-    def push(self, service: str, signal: str, ts: float, value: float) -> tuple[bool, float, float]:
+    def push(self, service: str, signal: str, ts: float, value: float,
+             frozen: bool = False) -> tuple[bool, float, float]:
         series = self.series.setdefault((service, signal), Series(signal))
-        flagged, z = series.push(ts, value)
+        flagged, z = series.push(ts, value, frozen)
         return flagged, z, series.onset
 
     def baseline_median(self, service: str, signal: str) -> float | None:

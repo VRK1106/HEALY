@@ -22,6 +22,7 @@ from .correlate.rank_pagerank import rank
 from .detect.predict_tte import ALERT_TTE_S, MemoryForecast
 from .detect.robust_z import FLOORS, Detector, Series
 from .kb import similar
+from .kb.seed import seed
 from .models import Anomaly, Evidence
 from .safety import injection, risk_guard
 from .safety.budget import Budget
@@ -41,10 +42,7 @@ class Engine:
         self.sleep = sleep
         self.lock = threading.RLock()
         self.deps = Dependencies.from_compose(f"{settings.project_dir}/docker-compose.yml")
-        self.detector, self.forecast = Detector(), MemoryForecast()
-        cloud = Series("latency_p95_ms")
-        cloud.floor, cloud.mad_floor = CLOUD_FLOOR_MS, CLOUD_MAD_MS
-        self.detector.series[(CLOUD_SERVICE, "latency_p95_ms")] = cloud
+        self.detector, self.forecast = new_detector(), MemoryForecast()
         self.correlator = Correlator(self.deps)
         self.budget, self.redactor = Budget(), Redactor()
         self.logs = LogWatcher(settings.warmup_s)
@@ -104,7 +102,9 @@ class Engine:
         self.history.setdefault(service, {}).setdefault(signal, deque(maxlen=HISTORY)).append((now, value))
         if signal not in FLOORS:
             return None
-        flagged, z, onset = self.detector.push(service, signal, now, value)
+        # while memory is forecast to run out, its climb must not become the new normal
+        frozen = signal == "mem_pct" and service in self.tte
+        flagged, z, onset = self.detector.push(service, signal, now, value, frozen)
         if not flagged:
             return None
         usual = self.detector.baseline_median(service, signal) or 0.0
@@ -139,8 +139,8 @@ class Engine:
                 cpu = sum(u[0] for u in usage) / len(usage)
                 mem = max(u[1] for u in usage)
                 found.append(self.observe(service, "cpu_pct", cpu, now))
-                found.append(self.observe(service, "mem_pct", mem, now))
                 found.append(self._forecast(service, mem, now))
+                found.append(self.observe(service, "mem_pct", mem, now))
             if service in METRIC_SERVICES:
                 sample = self.scraper.sample(running)
                 if sample:
@@ -447,8 +447,12 @@ class Engine:
         with self.lock:
             self.correlator.clear()
         self.budget.reset()
-        self.deploys.clear()
-        self.env.previous_tag.clear()
+        # forget what was learned during faults: detectors, log templates, probe samples, deploy history
+        self.detector, self.forecast, self.logs = new_detector(), MemoryForecast(), LogWatcher(self.settings.warmup_s)
+        self.probes.data.clear()
+        for memory in (self.deploys, self.images, self.env.previous_tag, self.history, self.recent_lines,
+                       self.restarts, self.down_streak, self.tte):
+            memory.clear()
         self.mode = "Autonomous"
         self.audit("-", "MODE_CHANGED", f"human:{by}", {"summary": "reset: budget, breaker and memory cleared"})
 
@@ -461,6 +465,10 @@ class Engine:
         if kind == "mode":
             return self.set_mode(data.get("mode", ""), by)
         if kind == "reset":
+            if data.get("stats"):                       # evaluation runs start from the same knowledge
+                self.store.run("DELETE FROM action_stats")
+                self.store.run("DELETE FROM kb_docs")
+                seed(self.store, self.llm)
             self.reset(by)
             return True
         return False
@@ -541,6 +549,13 @@ class Engine:
                 "edges": self.deps.edges(), "models": self.llm.available() if self.llm else {},
                 "llm_stats": self.llm.stats if self.llm else {}, "redaction": dict(self.redactor.counts),
                 "telegram": self.notifier.enabled, "busy": self.busy}
+
+
+def new_detector() -> Detector:
+    detector, cloud = Detector(), Series("latency_p95_ms")
+    cloud.floor, cloud.mad_floor = CLOUD_FLOOR_MS, CLOUD_MAD_MS       # internet round trips are slower
+    detector.series[(CLOUD_SERVICE, "latency_p95_ms")] = cloud
+    return detector
 
 
 def rightsizing(memory: list[float], cpu: list[float]) -> str:

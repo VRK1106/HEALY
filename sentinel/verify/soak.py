@@ -56,7 +56,7 @@ class Verifier:
             value = self.latest(service, signal, end - 3 * self.settings.sample_s)
             if value is not None and value > FLOORS[signal][0]:
                 still.append(f"{service}.{signal}={value:.0f}")
-        report = judge(baseline, pre_action, post, still)
+        report = judge(baseline, pre_action, post, still, 1500.0 if target == CLOUD_SERVICE else 300.0)
         if not healthy:
             report["reasons"].append(f"'{target}' not healthy within {HEALTH_CAP_S} s")
             if report["result"] == "PASS":

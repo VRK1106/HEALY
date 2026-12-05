@@ -72,7 +72,7 @@ def up():
     compose("up", "-d", "--no-build")
 
 
-def reset():
+def reset(stats: bool = False):
     """Back to a clean baseline: faults off, one good inventory replica, original limits."""
     try:
         chaos("reset")
@@ -85,7 +85,7 @@ def reset():
     except httpx.HTTPError as exc:
         print(f"canary reset skipped: {exc}")
     time.sleep(5)
-    command("reset")
+    command("reset", {"stats": stats})
 
 
 SCENARIOS = {

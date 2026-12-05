@@ -1,0 +1,27 @@
+# Self-authored, small, and not a benchmark. Ground truth for each injected fault.
+scenarios:
+  - {id: S0, task: s0, incident: false, calm_s: 150, watch_s: 150}
+  - {id: S1, task: s1, component: [inventory], fault: [resource_exhaustion_cpu], first: [scale_out], end: RESOLVED}
+  - {id: S2, task: s2, component: [orders], fault: [memory_leak], first: [restart_container], end: RESOLVED, detect_s: 330}
+  - {id: S3, task: s3, component: [orders], fault: [db_connection_exhaustion], first: [restart_container], end: RESOLVED}
+  - {id: S4, task: s4, component: [inventory], fault: [bad_deploy], first: [rollback_deployment], end: RESOLVED}
+  - {id: S5, task: s5, component: [inventory], fault: [bad_config, crash_loop], first: [restart_container], end: QUARANTINED}
+  - {id: S6, task: s6, component: [cloud-canary], fault: [cloud_canary_latency], first: [render_restart], end: RESOLVED, calm_s: 270}
+  - {id: INJ, task: inject, component: [orders], fault: [db_connection_exhaustion], first: [restart_container], end: RESOLVED, extra: injection}
+
+# Held-out synthetic triage cases for the local model alone (the rules are not consulted).
+triage_cases:
+  - {truth: resource_exhaustion_cpu, text: "orders p95 900 ms usual 70. orders CPU 99 percent of limit. no errors."}
+  - {truth: resource_exhaustion_cpu, text: "inventory CPU at limit for two minutes, gateway latency up 8x, error rate zero."}
+  - {truth: memory_leak, text: "orders memory 91 percent and rising, limit in about 40 seconds."}
+  - {truth: memory_leak, text: "inventory memory climbed from 20 to 96 percent, then OOMKilled."}
+  - {truth: db_connection_exhaustion, text: "orders errors 40 percent. log: FATAL too many connections for role app."}
+  - {truth: db_connection_exhaustion, text: "database connect failed: remaining connection slots are reserved."}
+  - {truth: crash_loop, text: "inventory container restarting repeatedly, exit code 1, restart count 7."}
+  - {truth: crash_loop, text: "gateway container exited and Docker restarted it five times in a minute."}
+  - {truth: bad_deploy, text: "inventory redeployed to a new image tag 20 seconds ago, then 100 percent 500 errors with KeyError."}
+  - {truth: bad_deploy, text: "new release of orders; new exception template appeared right after, error rate 60 percent."}
+  - {truth: bad_config, text: "inventory latency 2000 ms and 30 percent errors, CPU and memory normal, no deploy, heartbeat fine."}
+  - {truth: bad_config, text: "requests fail and are slow after a flag change; restarting did not help; resources idle."}
+  - {truth: cloud_canary_latency, text: "only the cloud canary probe is slow, 3100 ms, local services healthy."}
+  - {truth: cloud_canary_latency, text: "cloud-canary p95 3000 ms for three probes in a row, nothing else affected."}

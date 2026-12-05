@@ -1,5 +1,8 @@
 """Hand-written SYNTHETIC incidents and runbooks, so retrieval and ordering work on the first run.
 They stand in until Adaption Adaptive Data rows are loaded (see sentinel/eval/adaption_data.py)."""
+import json
+from pathlib import Path
+
 from . import similar
 
 INCIDENTS = (
@@ -21,6 +24,24 @@ RUNBOOKS = {
     "bad_config": "If restart, scale and limits all fail, isolate the service and call a human.",
     "cloud_canary_latency": "Restart on Render. A slow first probe followed by fast ones is a cold start.",
 }
+
+
+def load_invented(store, router, folder: str) -> int:
+    """Rows fetched from Adaption Adaptive Data (data/adaption/*.jsonl), if any."""
+    added = 0
+    for path in sorted(Path(folder).glob("*.jsonl")):
+        kind = "runbook" if "runbook" in path.stem else "incident"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            text = f"{row.get('enhanced_prompt') or ''} {row.get('enhanced_completion') or ''}".strip()
+            if text:
+                similar.add(store, router, f"{path.stem}-{n}", kind, f"{path.stem} {n}", text[:2000],
+                            "synthetic (Adaption Adaptive Data)")
+                added += 1
+    return added
 
 
 def seed(store, router) -> None:
