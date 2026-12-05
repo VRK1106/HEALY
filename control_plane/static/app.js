@@ -244,12 +244,20 @@
     if (!button) return;
     const bar = button.closest("[data-filter-bar]");
     if (!bar) return;
-    bar.querySelectorAll("[data-filter]").forEach((item) => {
-      const active = item === button;
-      item.classList.toggle("is-active", active);
-      item.setAttribute("aria-pressed", active ? "true" : "false");
-    });
-    applyFilter(bar);
+    const run = () => {
+      bar.querySelectorAll("[data-filter]").forEach((item) => {
+        const active = item === button;
+        item.classList.toggle("is-active", active);
+        item.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      applyFilter(bar);
+    };
+    if (!document.startViewTransition || reduceMotion()) { run(); return; }
+    // each card morphs to its new place; cards leaving fade out
+    const cards = [...document.querySelectorAll("[data-filter-list] [data-group]")];
+    cards.forEach((card, index) => { card.style.viewTransitionName = `case-${index}`; });
+    const transition = document.startViewTransition(run);
+    transition.finished.finally(() => cards.forEach((card) => { card.style.viewTransitionName = ""; }));
   });
   document.addEventListener("input", (event) => {
     const input = event.target.closest && event.target.closest("[data-filter-search]");
@@ -286,15 +294,39 @@
   let openDetails = [];
   let carouselScroll = [];
   let scrollBefore = 0;
-  document.addEventListener("htmx:beforeRequest", () => {
-    scrollBefore = window.scrollY;
+  let navigating = false;
+  const fromNav = (event) => !!(event.detail && event.detail.elt && event.detail.elt.closest && event.detail.elt.closest(".side nav"));
+
+  // Sidebar state follows the URL; runs inside the view transition so the highlight slides.
+  const markNav = () => {
+    const path = window.location.pathname;
+    document.querySelectorAll(".side nav a").forEach((link) => {
+      const href = link.getAttribute("href");
+      const current = path === href || (href !== "/" && path.startsWith(`${href}/`));
+      if (current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  };
+
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    navigating = fromNav(event);
+    scrollBefore = navigating ? 0 : window.scrollY;
     hideTip();
   });
   document.addEventListener("htmx:beforeSwap", () => {
-    openDetails = [...document.querySelectorAll("#live details[open]")].map((item) => item.id).filter(Boolean);
-    carouselScroll = [...document.querySelectorAll("[data-carousel-track]")].map((track) => [track.id, track.scrollLeft]);
+    openDetails = navigating ? [] : [...document.querySelectorAll("#live details[open]")].map((item) => item.id).filter(Boolean);
+    carouselScroll = navigating ? [] : [...document.querySelectorAll("[data-carousel-track]")].map((track) => [track.id, track.scrollLeft]);
   });
   document.addEventListener("htmx:afterSwap", () => {
+    if (navigating) {
+      markNav();
+      const live = document.getElementById("live");
+      if (live) {
+        if (!document.startViewTransition && !reduceMotion()) live.classList.add("page-enter");
+        live.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (!scrollBefore) return;
     // restore instantly; the smooth scroll behaviour is for links, not refreshes
     const root = document.documentElement;
@@ -312,10 +344,14 @@
       const track = id && document.getElementById(id);
       if (track) track.scrollLeft = left;
     });
+    navigating = false;
     initCarousels();
     initFilters();
     initTableCount();
   });
+  // back and forward restore a cached page; keep the sidebar in step
+  document.addEventListener("htmx:historyRestore", markNav);
+  window.addEventListener("popstate", () => window.setTimeout(markNav, 0));
 
   /* ---------------------------------------------------------------- start */
   const start = () => {

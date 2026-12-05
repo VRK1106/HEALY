@@ -40,17 +40,17 @@
 
 {% if incidents %}
 <section class="block">
-  <div class="section-head"><p class="eyebrow">Live queue</p><h2>Happening now</h2><p class="muted">Follow the loop as it moves.</p></div>
-  {% call carousel('incident-deck', 'Open incidents', 'incidents in motion') %}
+  <div class="section-head"><p class="eyebrow">Live queue · {{ incidents|length }} in motion</p><h2>Happening now</h2><p class="muted">Follow the loop as it moves.</p></div>
+  <div class="deck deck-incidents" role="list" aria-label="Open incidents">
   {% for i in incidents %}{% set st = words.status(i.status) %}
-  <article class="card incident-now">
+  <article class="card incident-now" role="listitem">
     <header><span class="card-index" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span><div class="card-title"><div><p class="eyebrow">{{ st.label }}</p><h3><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h3></div></div>{{ pill(st.label, st.tone) }}</header>
     <p>{{ words.story(i) }}</p>
     {{ stepper(words.steps(i, approvals|selectattr('incident_id', 'equalto', i.id)|list)) }}
     <p class="next"><strong>Your move:</strong> {{ words.next_step(i) }}</p>
     <a class="text-link" href="/incidents/{{ i.id }}">Open incident <span aria-hidden="true">→</span></a>
   </article>{% endfor %}
-  {% endcall %}
+  </div>
 </section>
 {% endif %}
 
@@ -78,19 +78,21 @@
 
 <section class="block">
   <div class="section-head"><p class="eyebrow">Inventory</p><h2>Services</h2><p class="muted">Each line covers the last few minutes. The dashed line is the limit that counts as trouble.</p></div>
-  {% if services %}
-  {% call carousel('service-deck', 'Services', 'service cards') %}
+  {% if services %}{% set n = services|length %}
+  <div class="deck deck-services" role="list" aria-label="Services" style="--cols:{{ n if n <= 4 else (4 if n % 4 == 0 else 3) }}">
   {% for name, svc in services.items() %}{% set st = words.state(svc.state) %}
-  <article class="card service tone-{{ st.tone }}">
+  <article class="card service tone-{{ st.tone }}" role="listitem">
     <header><div><p class="eyebrow">service</p><h3>{{ name }}</h3></div>{{ pill(st.label, st.tone) }}</header>
     <p class="muted small">{{ svc.healthy }} of {{ svc.replicas }} {{ 'copy' if svc.replicas == 1 else 'copies' }} healthy</p>
+    <div class="metric-grid">
     {% for key in ['latency_p95_ms','error_rate','cpu_pct','mem_pct'] %}{% set series = svc.series.get(key) %}{% if series %}{% set m = words.metric(key, series[-1], name) %}
     <div class="metric{% if m.over %} over{% endif %}"><div><span>{{ m.label }}</span><strong>{% if m.over %}<span class="sr">over the limit: </span>▲ {% endif %}{{ m.value }}</strong></div>
     {{ trend(series, key, name) }}<span class="muted small">limit {{ m.limit_text }}</span></div>{% endif %}{% endfor %}
+    </div>
     {% if svc.tte_s %}<p class="alert tone-warning">Memory runs out in about {{ words.duration(svc.tte_s) }}.</p>{% endif %}
   </article>
   {% endfor %}
-  {% endcall %}
+  </div>
   {% else %}{{ empty('No readings yet', 'Start sentinel-core. Service cards appear here after the first sync.') }}{% endif %}
 </section>
 
@@ -99,7 +101,9 @@
     <div class="section-head"><p class="eyebrow">Dependency map</p><h2>How requests flow</h2><p class="muted">Arrows run from the caller to the service it depends on.</p></div>
     <div class="card topology-card">
       <div class="topology-scene">{{ topology(s) }}</div>
-      <p class="muted small map-note"><span class="map-key" aria-hidden="true"></span>Every service in the graph, with its current state.</p>
+      <ul class="status-legend" aria-label="What each state means">
+        {% for code, item in words.STATES.items() %}<li class="tone-{{ item[1] }}"><span class="dot {{ item[1] }}" aria-hidden="true"></span><div><strong>{{ item[0] }}</strong><span class="muted small">{{ {'green':'Every replica answers, with headroom.','amber':'A limit is pressed; it still answers.','red':'A replica is down or a hard limit is breached.','quarantined':'Removed from the network on purpose.'}[code] }}</span></div></li>{% endfor %}
+      </ul>
     </div>
   </section>
   <section class="block">
@@ -121,19 +125,8 @@
   </section>
 </div>
 
-<div class="split wide">
-  <section class="block">
-    <div class="section-head"><p class="eyebrow">Audit trail</p><h2>Recent activity</h2><p class="muted">Every decision is sealed to the one before it.</p></div>
-    <div class="card">{{ feed(recent) }}<p class="card-foot"><a class="text-link" href="/audit">Full activity log <span aria-hidden="true">→</span></a></p></div>
-  </section>
-  <section class="block">
-    <div class="section-head"><p class="eyebrow">Reading the board</p><h2>Status, in words</h2><p class="muted">The dot is never the only signal. Each state carries a label.</p></div>
-    <div class="card legend-card">
-      <ul class="status-legend">
-        {% for code, item in words.STATES.items() %}<li class="tone-{{ item[1] }}"><span class="dot {{ item[1] }}" aria-hidden="true"></span><div><strong>{{ item[0] }}</strong><span class="muted small">{{ {'green':'Every replica answers, with headroom.','amber':'One limit is being pressed but the service still answers.','red':'A replica is down or a hard limit is breached.','quarantined':'Removed from the application network on purpose.'}[code] }}</span></div></li>{% endfor %}
-      </ul>
-      <p class="muted small legend-note">A fix that fails verification is undone before the next attempt. After three failed attempts, the service is isolated and a person is called.</p>
-    </div>
-  </section>
-</div>
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Audit trail</p><h2>Recent activity</h2><p class="muted">Every decision is sealed to the one before it. A fix that fails verification is undone before the next attempt.</p></div>
+  <div class="card feed-card" style="--rows:{{ ((recent|length) / 2)|round(0, 'ceil')|int or 1 }}">{{ feed(recent) }}<p class="card-foot"><a class="text-link" href="/audit">Full activity log <span aria-hidden="true">→</span></a></p></div>
+</section>
 {% endblock %}

@@ -26,10 +26,11 @@
     </a>
     <p class="rail-note">A closed loop for production: detect, explain, repair, verify.</p>
   </div>
-  <nav aria-label="Main">
+  <nav aria-label="Main" hx-boost="true" hx-target="#live" hx-select="#live" hx-swap="outerHTML transition:true show:window:top" hx-select-oob="#nav-count,#agent-state">
     {% set path = request.url.path %}
     {% for href, label in [('/','Overview'),('/incidents','Incidents'),('/approvals','Approvals'),('/audit','Activity log'),('/knowledge','Knowledge'),('/insights','Insights'),('/evaluation','Evaluation')] %}
     <a href="{{ href }}" {% if path == href or (href != '/' and path.startswith(href ~ '/')) %}aria-current="page"{% endif %}>
+      <span class="nav-bg" aria-hidden="true"></span>
       <span class="nav-index" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span>
       <span class="nav-label">{{ label }}</span>
       {% if href == '/approvals' %}<span id="nav-count" class="count"{% if not waiting %} hidden{% endif %}>{{ waiting|length }}</span>{% endif %}
