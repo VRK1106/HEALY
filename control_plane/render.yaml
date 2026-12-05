@@ -1,0 +1,33 @@
+# Render Blueprint: the cloud tier. Render dashboard > New > Blueprint > this repo,
+# and set "Blueprint Path" to control_plane/render.yaml. Values marked sync:false are typed into Render.
+services:
+  - type: web
+    name: sentinel-control
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/core.Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c "uvicorn --factory control_plane.app:app_factory --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /healthz
+    envVars:
+      - key: CONTROL_TOKEN          # copy the generated value into the laptop .env
+        generateValue: true
+      - key: SUPABASE_DB_URL        # pooled Postgres URL; without it, data is lost on every restart
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN     # used only by the "agent went silent" watchdog
+        sync: false
+      - key: TELEGRAM_ALLOWED_IDS
+        sync: false
+
+  - type: web
+    name: cloud-canary
+    runtime: docker
+    plan: free
+    dockerfilePath: ./demo_app/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: SERVICE                # Render passes env vars to the Docker build as build args
+        value: canary
+      - key: CHAOS_TOKEN            # the public fault endpoint refuses calls without it
+        generateValue: true
