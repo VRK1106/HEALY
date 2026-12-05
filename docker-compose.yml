@@ -1,0 +1,120 @@
+# Sentinel acts only on containers of this project, and never on those labelled sentinel.role.
+name: sentinel-demo
+
+x-demo: &demo
+  restart: unless-stopped
+  networks: [app_net]
+
+services:
+  postgres:
+    <<: *demo
+    image: postgres:15-alpine
+    environment: {POSTGRES_PASSWORD: postgres, POSTGRES_DB: shop}
+    volumes: ["./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shop"], interval: 5s, retries: 10}
+    mem_limit: 512m
+
+  redis:
+    <<: *demo
+    image: redis:6-alpine
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10}
+    mem_limit: 128m
+
+  inventory:
+    <<: *demo
+    image: sentinel-inventory:${INVENTORY_TAG:-good}
+    build: {context: ., dockerfile: demo_app/Dockerfile, args: {SERVICE: inventory}}
+    environment: {BUILD_VARIANT: "${INVENTORY_TAG:-good}", WORK_ITERATIONS: "6000"}
+    depends_on: [postgres, redis]
+    cpu_period: 100000
+    cpu_quota: 50000          # half a core, so two busy threads saturate it
+    mem_limit: 256m
+
+  orders:
+    <<: *demo
+    image: sentinel-orders:latest
+    build: {context: ., dockerfile: demo_app/Dockerfile, args: {SERVICE: orders}}
+    depends_on: [inventory, postgres, redis]
+    cpu_period: 100000
+    cpu_quota: 100000
+    mem_limit: 768m
+    memswap_limit: 768m
+
+  gateway:
+    <<: *demo
+    image: sentinel-gateway:latest
+    build: {context: ., dockerfile: demo_app/Dockerfile, args: {SERVICE: gateway}}
+    depends_on: [orders]
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 256m
+
+  loadgen:
+    <<: *demo
+    image: sentinel-gateway:latest
+    command: ["python", "loadgen.py"]
+    depends_on: [gateway]
+    healthcheck: {disable: true}
+    labels: {sentinel.role: ignore}
+    mem_limit: 128m
+
+  # Local stand-in for the Render canary. With RENDER keys set, point CANARY_URL at Render instead.
+  canary:
+    <<: *demo
+    image: sentinel-canary:latest
+    build: {context: ., dockerfile: demo_app/Dockerfile, args: {SERVICE: canary}}
+    environment: {CHAOS_TOKEN: "${CHAOS_TOKEN:-}"}
+    ports: ["127.0.0.1:8090:8000"]
+    mem_limit: 128m
+
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    # Containers, networks and image reads only (compose needs the last). No exec, volumes or builds.
+    environment: {CONTAINERS: 1, NETWORKS: 1, IMAGES: 1, INFO: 1, POST: 1, EXEC: 0, VOLUMES: 0, BUILD: 0}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [control_net]
+    labels: {sentinel.role: control}
+
+  sentinel-core:
+    image: sentinel-core:latest
+    build: {context: ., dockerfile: deploy/core.Dockerfile}
+    restart: unless-stopped
+    depends_on: [socket-proxy, redis, postgres]
+    networks: [app_net, control_net]
+    labels: {sentinel.role: control}
+    env_file: [{path: .env, required: false}]
+    environment:
+      DOCKER_HOST: tcp://socket-proxy:2375
+      PROJECT_DIR: /project
+      DATA_DIR: /data
+      CONTROL_URL: ${CONTROL_URL:-http://control:8000}
+      CONTROL_TOKEN: ${CONTROL_TOKEN:-local-demo-token}
+      CANARY_URL: ${CANARY_URL:-http://canary:8000}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_TRIAGE_MODEL: ${OLLAMA_TRIAGE_MODEL:-qwen3.5:4b}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - .:/project:ro
+      - core_data:/data
+
+  # Local copy of the cloud control plane (the same code that deploys to Render).
+  control:
+    image: sentinel-core:latest
+    restart: unless-stopped
+    command: ["uvicorn", "--factory", "control_plane.app:app_factory", "--host", "0.0.0.0", "--port", "8000"]
+    networks: [control_net]
+    labels: {sentinel.role: control}
+    environment:
+      CONTROL_TOKEN: ${CONTROL_TOKEN:-local-demo-token}
+      CONTROL_DB_PATH: /data/control.db
+    ports: ["127.0.0.1:8080:8000"]
+    volumes: ["control_data:/data"]
+
+networks:
+  app_net: {}
+  quarantine_net: {internal: true}
+  control_net: {}
+
+volumes:
+  core_data: {}
+  control_data: {}
