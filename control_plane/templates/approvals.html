@@ -1,15 +1,22 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% from "_parts.html" import pill, decision, page_head %}
+{% from "_parts.html" import pill, decision, page_head, carousel, empty %}
 {% block title %}Approvals{% endblock %}
 {% block body %}
-{{ page_head('Approvals', 'Risky fixes wait here until a person decides. Silence counts as no.') }}
-{% for a in waiting %}{{ decision(a, incidents.get(a.incident_id), writer) }}
-{% else %}<div class="card empty">Nothing is waiting for you.</div>{% endfor %}
+{{ page_head('Approvals', 'Risky fixes wait here until a person decides. Silence counts as no.', 'Decision queue') }}
+{% if waiting %}
+<div class="approvals-carousel">
+  {% call carousel('approval-deck', 'Waiting approvals', waiting|length ~ ' waiting') %}
+  {% for a in waiting %}{{ decision(a, incidents.get(a.incident_id), writer) }}{% endfor %}
+  {% endcall %}
+</div>
+{% else %}{{ empty('Nothing is waiting for you', 'When a fix crosses the risk line it lands here, with the dry run, the reasons and the evidence.') }}{% endif %}
 
 {% set past = approvals|rejectattr('status', 'equalto', 'pending')|list %}
-{% if past %}<h2>Earlier decisions</h2>
-<div class="card scroll"><table><thead><tr><th>Fix</th><th>Decision</th><th>By</th><th>Via</th><th>Incident</th></tr></thead><tbody>
-{% for a in past %}<tr><td>{{ words.action(a.data.action, a.data.target) }}</td>
-<td>{{ pill(a.status|replace('_',' ')|capitalize, {'approved':'good','denied':'neutral','timed_out':'warning'}.get(a.status,'neutral')) }}</td>
-<td>{{ a.decided_by }}</td><td>{{ a.channel }}</td><td><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if past %}<section class="block">
+  <div class="section-head"><p class="eyebrow">Decision ledger</p><h2>Earlier decisions</h2><p class="muted">The full record, including silence.</p></div>
+  <div class="card scroll"><table><thead><tr><th>Fix</th><th>Decision</th><th>By</th><th>Via</th><th>Incident</th></tr></thead><tbody>
+  {% for a in past %}<tr><td>{{ words.action(a.data.action, a.data.target) }}</td>
+  <td>{{ pill(a.status|replace('_',' ')|capitalize, {'approved':'good','denied':'neutral','timed_out':'warning'}.get(a.status,'neutral')) }}</td>
+  <td>{{ a.decided_by }}</td><td>{{ a.channel }}</td><td><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a></td></tr>{% endfor %}</tbody></table></div>
+</section>{% endif %}
 {% endblock %}

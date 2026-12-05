@@ -9,6 +9,7 @@ Needs ADAPTION_API_KEY. This script has not been run against the live service by
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[2] / "data" / "adaption"
@@ -40,12 +41,27 @@ def main(argv=None) -> int:
             ids.write_text(json.dumps(started), encoding="utf-8")
     elif verb == "fetch":
         for name, dataset_id in json.loads(ids.read_text(encoding="utf-8")).items():
-            status = client.datasets.wait_for_completion(dataset_id)
-            print(name, status.status, status.row_count)
+            status = wait(client, dataset_id)
+            print(name, status.status, status.row_count, flush=True)
+            if status.status != "ready":
+                continue
             client.datasets.download(dataset_id, file_format="jsonl").write_to_file(OUT / f"{name}.jsonl")
     else:
         raise SystemExit(__doc__)
     return 0
+
+
+def wait(client, dataset_id: str, limit_s: float = 3600, every_s: float = 30):
+    """Poll until the job leaves 'running'. The SDK's own wait gave up on an HTTP timeout for long jobs."""
+    deadline = time.monotonic() + limit_s
+    while True:
+        try:
+            status = client.datasets.get_status(dataset_id)
+            if status.status not in ("running", "pending", "queued") or time.monotonic() > deadline:
+                return status
+        except Exception as exc:                    # one slow poll must not lose a paid job
+            print("status poll failed:", type(exc).__name__, flush=True)
+        time.sleep(every_s)
 
 
 if __name__ == "__main__":

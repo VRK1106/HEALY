@@ -1,18 +1,47 @@
-{% macro pill(label, tone) %}<span class="pill tone-{{ tone }}"><span class="dot {{ tone }}"></span>{{ label }}</span>{% endmacro %}
+{% macro pill(label, tone) %}<span class="pill tone-{{ tone }}"><span class="dot {{ tone }}" aria-hidden="true"></span>{{ label }}</span>{% endmacro %}
 
-{% macro page_head(title, lead) %}<div class="page-head"><h1>{{ title }}</h1><p class="lead">{{ lead }}</p></div>{% endmacro %}
+{% macro page_head(title, lead, eyebrow='') %}<header class="page-head">
+  {% if eyebrow %}<p class="eyebrow">{{ eyebrow }}</p>{% endif %}
+  <h1 class="display">{{ title }}</h1><p class="lead">{{ lead }}</p>
+</header>{% endmacro %}
 
 {% macro stepper(items) %}<ol class="steps" aria-label="Progress of this incident">
-{% for s in items %}<li class="{{ s.kind }}{% if s.kind in ('current', 'end') %} tone-{{ s.tone }}{% endif %}" {% if s.kind in ('current', 'end') %}aria-current="step"{% endif %}><span>{{ s.label }}</span>{% if s.kind == 'skipped' %}<em>not needed</em>{% endif %}</li>{% endfor %}
+{% for s in items %}<li class="{{ s.kind }}{% if s.kind in ('current', 'end') %} tone-{{ s.tone }}{% endif %}" {% if s.kind in ('current', 'end') %}aria-current="step"{% endif %}><span class="step-num" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span><span>{{ s.label }}</span>{% if s.kind == 'skipped' %}<em>not needed</em>{% endif %}</li>{% endfor %}
 </ol>{% endmacro %}
 
 {% macro command(kind, label, style, writer, fields={}) %}{% if writer %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="{{ kind }}">{% for name, value in fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="btn {{ style }}">{{ label }}</button></form>{% endif %}{% endmacro %}
 
+{% macro bar(value, max, label='', tone='') %}{% set percent = ((value|float) / (max|float) * 100) if max else 0 %}{% set width = [percent, 100]|min %}{% set width = [width, 0]|max %}<span class="meter {{ tone }}" role="meter" aria-valuemin="0" aria-valuemax="{{ max }}" aria-valuenow="{{ value }}"{% if label %} aria-label="{{ label }}"{% endif %}><span class="meter-fill" style="width:{{ width|round(1) }}%"></span></span>{% endmacro %}
+
+{% macro carousel(id, label, hint='') %}
+<div class="carousel" data-carousel>
+  <div class="carousel-head">
+    <span class="carousel-hint">{{ hint or label }}</span>
+    <div class="carousel-tools">
+      <span class="carousel-count" data-carousel-count aria-live="polite"></span>
+      <button class="icon-btn" type="button" data-carousel-prev aria-label="Previous {{ label }}" aria-controls="{{ id }}-track">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-carousel-next aria-label="Next {{ label }}" aria-controls="{{ id }}-track">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="carousel-track" id="{{ id }}-track" data-carousel-track role="region" aria-label="{{ label }}" tabindex="0">
+    {{ caller() }}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro empty(title, text) %}<div class="empty-state"><span class="empty-mark" aria-hidden="true"></span><div><strong>{{ title }}</strong><p>{{ text }}</p></div></div>{% endmacro %}
+
 {% macro decision(a, incident, writer) %}{% set d = a.data %}
 <article class="card decision">
-  <header><div><p class="muted small">{% if incident %}{{ words.headline(incident) }} · {% endif %}<a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a></p>
-  <h2>{{ words.action(d.action, d.target) }}?</h2></div>
+  <header><div><p class="eyebrow">Decision request{% if incident %} · {{ words.headline(incident) }}{% endif %}</p>
+  <h2>{{ words.action(d.action, d.target) }}?</h2>
+  <p class="muted small"><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a> · silence counts as no</p></div>
   <p class="countdown">{{ words.duration(a.expires - now()) }}<span class="muted small">left to answer</span></p></header>
+  {% if d.score is defined and d.score is not none %}<div class="risk-line"><span class="eyebrow">Risk score {{ d.score }} of 10</span>{{ bar(d.score, 10, 'Risk score ' ~ d.score ~ ' of 10') }}<span class="muted small">A score of 3 or more needs a person.</span></div>{% endif %}
   <div class="cols">
     <section><h3>If you approve</h3><p>{{ d.dry_run }}</p>
       <h3>If you deny or do not answer</h3><p>{% if d.action == 'quarantine' %}The service stays connected and the incident is handed to a person.{% else %}This fix is skipped. Sentinel moves to the next option, if there is one.{% endif %}</p></section>
@@ -26,7 +55,7 @@
 </article>{% endmacro %}
 
 {% macro feed(events) %}<ol class="feed">
-{% for e in events %}{% set kind = words.event(e.type) %}<li class="tone-{{ kind.tone }}"><span class="dot {{ kind.tone }}"></span>
+{% for e in events %}{% set kind = words.event(e.type) %}<li class="tone-{{ kind.tone }}"><span class="dot {{ kind.tone }}" aria-hidden="true"></span>
 <div><p><strong>{{ kind.label }}</strong> <span class="muted small">{{ e.ts|clock }} UTC · {{ e.actor }}{% if e.incident_id != '-' %} · <a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% endif %}</span></p>
 <p class="detail">{{ words.plain((e.payload_json|fromjson).get('summary','')) }}</p></div></li>
 {% else %}<li class="empty">Nothing has happened yet.</li>{% endfor %}

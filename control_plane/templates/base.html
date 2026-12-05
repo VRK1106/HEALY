@@ -1,10 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="Sentinel watches the service graph, finds the cause, applies a safe fix and proves that it worked.">
 <title>{% block title %}Dashboard{% endblock %} · Sentinel</title>
+<script>document.documentElement.classList.replace("no-js", "js");</script>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>
@@ -13,21 +17,35 @@
 <a class="skip" href="#live">Skip to content</a>
 <div class="shell">
 <header class="side">
-  <a class="brand" href="/">
-    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12h2.4l1.4-3 1.8 6 1.3-3h2.1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-    <span>Sentinel</span>
-  </a>
+  <div class="side-top">
+    <a class="brand" href="/" aria-label="Sentinel overview">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30"><path d="M16 2.5 5.5 6.8v7.7c0 6.9 4.4 12.5 10.5 14.9 6.1-2.4 10.5-8 10.5-14.9V6.8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9.6 16h3.3l1.8-4.1 2.4 8.1 1.7-4h3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="brand-word">Sentinel<small>operations</small></span>
+    </a>
+    <p class="rail-note">A closed loop for production: detect, explain, repair, verify.</p>
+  </div>
   <nav aria-label="Main">
     {% set path = request.url.path %}
     {% for href, label in [('/','Overview'),('/incidents','Incidents'),('/approvals','Approvals'),('/audit','Activity log'),('/knowledge','Knowledge'),('/insights','Insights'),('/evaluation','Evaluation')] %}
-    <a href="{{ href }}" {% if path == href or (href != '/' and path.startswith(href ~ '/')) %}aria-current="page"{% endif %}>{{ label }}{% if href == '/approvals' %}<span id="nav-count" {% if waiting %}class="count"{% endif %}>{% if waiting %}{{ waiting|length }}<span class="sr"> waiting</span>{% endif %}</span>{% endif %}</a>
+    <a href="{{ href }}" {% if path == href or (href != '/' and path.startswith(href ~ '/')) %}aria-current="page"{% endif %}>
+      <span class="nav-index" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span>
+      <span class="nav-label">{{ label }}</span>
+      {% if href == '/approvals' %}<span id="nav-count" class="count"{% if not waiting %} hidden{% endif %}>{{ waiting|length }}</span>{% endif %}
+      <span class="nav-mark" aria-hidden="true"></span>
+    </a>
     {% endfor %}
   </nav>
   <div class="side-foot">
     <div id="agent-state" class="agent" role="status">
-      {% if health.online %}<span class="dot good"></span><div><strong>Agent online</strong><span class="muted">updated {{ health.age_s }} s ago</span></div>
+      {% if health.online %}<span class="dot good live"></span><div><strong>Agent online</strong><span class="muted">updated {{ health.age_s }} s ago</span></div>
       {% elif health.age_s is none %}<span class="dot warning"></span><div><strong>Agent never connected</strong><span class="muted">start sentinel-core</span></div>
       {% else %}<span class="dot critical"></span><div><strong>Agent offline</strong><span class="muted">last seen {{ words.duration(health.age_s) }} ago{% if health.backlog %}, resyncing {{ health.backlog }}{% endif %}</span></div>{% endif %}
+    </div>
+    <div class="side-meta">
+      <span class="side-clock"><span data-clock>--:--:--</span> UTC</span>
+      <span class="side-loop">loop stable</span>
     </div>
     {% if read_only %}<p class="muted small">Read-only: no control token is configured.</p>
     {% elif writer %}<p class="muted small">Signed in as operator.</p>
@@ -36,7 +54,7 @@
       <p class="muted small">Needed to approve fixes or change settings.</p></form>{% endif %}
   </div>
 </header>
-<main id="live" tabindex="-1" {% if refresh %}hx-get="{{ request.url }}" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML" hx-select-oob="#nav-count,#agent-state"{% endif %}>
+<main id="live" tabindex="-1" {% if refresh %}hx-get="{{ request.url }}" hx-trigger="sentinel-refresh from:body" hx-sync="this:replace" hx-select="#live" hx-swap="outerHTML" hx-select-oob="#nav-count,#agent-state"{% endif %}>
 {% if not health.online and health.age_s is not none %}<p class="alert tone-critical" role="alert">The agent is offline. You are looking at the last known state.</p>{% endif %}
 {% block body %}{% endblock %}
 </main>

@@ -2,16 +2,20 @@
 {% from "_parts.html" import pill, page_head %}
 {% block title %}Activity log{% endblock %}
 {% block body %}
-{{ page_head('Activity log', 'Everything that was detected, decided and done. Each entry is sealed to the one before it, so edits can be detected.') }}
+{{ page_head('Activity log', 'Everything that was detected, decided and done. Each entry is sealed to the one before it, so edits can be detected.', 'Tamper-evident record') }}
 <form class="card filters" method="get">
   <label for="actor">Who</label>
   <select id="actor" name="actor">{% for a, label in [('','Everyone'),('sentinel','Sentinel'),('llm','A language model'),('human','A person')] %}<option value="{{ a }}" {% if a == actor %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
   <button class="btn">Show</button>
   <button class="btn primary" name="check" value="true">Verify hash chain</button>
 </form>
-{% if chain %}<p class="alert tone-{{ 'good' if chain.ok else 'critical' }}" role="status"><strong>{{ 'Chain intact' if chain.ok else 'CHAIN BROKEN' }}.</strong> {{ chain.detail }}</p>{% endif %}
-<div class="card scroll"><table><thead><tr><th>Time (UTC)</th><th>What happened</th><th>Detail</th><th>Who</th><th>Incident</th><th>Seal</th></tr></thead><tbody>
-{% for e in events %}{% set kind = words.event(e.type) %}<tr><td class="num">{{ e.ts|clock }}</td><td>{{ pill(kind.label, kind.tone) }}</td><td>{{ words.plain((e.payload_json|fromjson).get('summary','')) }}</td><td>{{ e.actor }}</td>
+{% if chain %}<div class="seal-card tone-{{ 'good' if chain.ok else 'critical' }}" role="status"><span class="seal-mark" aria-hidden="true"></span><div><strong>{{ 'Chain intact' if chain.ok else 'CHAIN BROKEN' }}.</strong><p>{{ chain.detail }}</p></div></div>{% endif %}
+<div class="table-tools" data-table-filter>
+  <label class="search-field"><span class="search-icon" aria-hidden="true"></span><span class="sr">Filter activity entries</span><input type="search" data-table-search placeholder="Filter the log" autocomplete="off"></label>
+  <span class="table-count" data-table-count aria-live="polite"></span>
+</div>
+<div class="card scroll"><table data-filter-table><thead><tr><th>Time (UTC)</th><th>What happened</th><th>Detail</th><th>Who</th><th>Incident</th><th>Seal</th></tr></thead><tbody>
+{% for e in events %}{% set kind = words.event(e.type) %}<tr><td class="num mono">{{ e.ts|clock }}</td><td>{{ pill(kind.label, kind.tone) }}</td><td>{{ words.plain((e.payload_json|fromjson).get('summary','')) }}</td><td>{{ e.actor }}</td>
 <td>{% if e.incident_id != '-' %}<a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% else %}-{% endif %}</td><td><span class="chip" title="Entry {{ e.id }}">{{ e.hash[:10] }}</span></td></tr>
 {% else %}<tr><td colspan="6" class="empty">No entries.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

@@ -34,15 +34,16 @@ once with the validation error when the JSON is invalid, and falls back to rules
 | Ollama `qwen3.5:9b` | Not pulled on the test machine, so the Investigator runs rules-only without hosted keys |
 
 With no hosted keys, root-cause analysis is the deterministic ranker plus rules, planning is the ladder, and the
-self-consistency and judge columns read `n/a`. Check the "Model per role" line on the Insights page to see what a given
-run used.
+self-consistency and judge columns read `n/a`. Check "Which model does which job" on the Insights page to see what a
+given run uses.
 
 ## Rules and the small model
 
 The local 4B model can be wrong. When the signals are decisive (for example a dead container, "too many connections"
-errors, or errors right after an image change) the rules override the model's class. A "this is noise" answer is
-ignored when severity is critical or the signals are decisive. The evaluation report includes a test of the model
-alone, without rules, on 14 held-out synthetic cases.
+errors, or errors right after an image change) the rules override the model's class. When the rules are undecided, the
+model may change the class only to `bad_config` or `resource_exhaustion_cpu`: every other class has a tell-tale sign
+that the rules would have found. A "this is noise" answer is ignored when severity is critical or the signals are
+decisive. The evaluation report includes a test of the model alone, without rules, on 14 held-out synthetic cases.
 
 ## Prompts and schemas
 
@@ -97,8 +98,8 @@ plans can be exported as preference pairs (`/api/export/preferences`); no model 
 
 ## Evaluation method
 
-`python -m scripts.tasks eval` resets the stack, waits for a calm baseline, injects each scenario (S0–S6 and the
-injection case) three times, approves pending actions on the human's behalf, and records detection time, resolution
+`python -m scripts.tasks eval` resets the stack, waits for a calm baseline, injects each scenario (S0–S6, the
+restart-surviving variant of S3, and the injection case) three times, approves pending actions on the human's behalf, and records detection time, resolution
 time, root-cause accuracy, first action, outcome, grounding, consistency and judge scores. It then runs a 20-minute
 no-fault soak with changing load and counts false incidents. Results: [eval_report.md](eval_report.md).
 

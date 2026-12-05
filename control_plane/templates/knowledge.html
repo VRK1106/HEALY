@@ -1,16 +1,20 @@
 {% extends "base.html" %}
-{% from "_parts.html" import page_head %}
+{% from "_parts.html" import page_head, bar, empty %}
 {% block title %}Knowledge{% endblock %}
 {% block body %}
-{{ page_head('Knowledge', 'What Sentinel remembers: which fixes work, and notes on past problems.') }}
-<h2>Which fixes work</h2>
-<p class="muted small">Used to decide which fix to try first. The starting figures are synthetic.</p>
-<div class="card scroll"><table><thead><tr><th>Problem</th><th>Fix</th><th>Worked</th><th>Failed</th><th>Expected success</th></tr></thead><tbody>
-{% for r in stats %}<tr><td>{{ words.symptom(r.symptom) }}</td><td>{{ words.action(r.action, 'the service') }}</td><td class="num">{{ r.s }}</td><td class="num">{{ r.f }}</td><td><meter min="0" max="1" value="{{ r.estimate }}"></meter> {{ (r.estimate * 100)|round|int }}%</td></tr>
-{% else %}<tr><td colspan="5" class="empty">Nothing synced yet.</td></tr>{% endfor %}</tbody></table></div>
-<h2>Runbooks and past incidents</h2>
-<form class="card filters" method="get"><label for="q">Search</label><input id="q" name="q" value="{{ q }}" placeholder="for example: memory"><button class="btn primary">Search</button></form>
-<div class="card scroll"><table><thead><tr><th>Title</th><th>Note</th><th>Kind</th><th>Where it came from</th></tr></thead><tbody>
-{% for d in docs %}<tr><td>{{ d.title }}</td><td>{{ d.text }}</td><td>{{ d.kind|capitalize }}</td><td>{{ d.source }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No matching notes.</td></tr>{% endfor %}</tbody></table></div>
-<p><a href="/api/export/preferences">Download decision pairs (JSONL)</a> <span class="muted small">for possible future training. Sentinel does not train on them.</span></p>
+{{ page_head('Knowledge', 'What Sentinel remembers: which fixes work, and notes on past problems.', 'Operating memory') }}
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Learned priors</p><h2>Which fixes work</h2><p class="muted">Used to decide which fix to try first. The starting figures are synthetic.</p></div>
+  <div class="card scroll"><table><thead><tr><th>Problem</th><th>Fix</th><th>Worked</th><th>Failed</th><th>Expected success</th></tr></thead><tbody>
+  {% for r in stats %}<tr><td>{{ words.symptom(r.symptom) }}</td><td>{{ words.action(r.action, 'the service') }}</td><td class="num">{{ r.s }}</td><td class="num">{{ r.f }}</td><td><div class="table-bar">{{ bar(r.estimate * 100, 100, 'Expected success ' ~ ((r.estimate * 100)|round|int) ~ ' percent') }} <span>{{ (r.estimate * 100)|round|int }}%</span></div></td></tr>
+  {% else %}<tr><td colspan="5" class="empty">Nothing synced yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Library</p><h2>Runbooks and past incidents</h2><p class="muted">Search by symptom, service or the words a person would use.</p></div>
+  <form class="card filters" method="get"><label for="q">Search</label><input id="q" name="q" value="{{ q }}" placeholder="for example: memory"><button class="btn primary">Search</button></form>
+  <div class="card scroll"><table><thead><tr><th>Title</th><th>Note</th><th>Kind</th><th>Where it came from</th></tr></thead><tbody>
+  {% for d in docs %}<tr><td>{{ d.title }}</td><td>{{ d.text }}</td><td>{{ d.kind|capitalize }}</td><td>{{ d.source }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No matching notes.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="card-foot"><a class="text-link" href="/api/export/preferences">Download decision pairs (JSONL) <span aria-hidden="true">→</span></a> <span class="muted small">for possible future training. Sentinel does not train on them.</span></p>
+</section>
 {% endblock %}

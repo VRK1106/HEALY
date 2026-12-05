@@ -1,65 +1,139 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% from "_parts.html" import pill, stepper, command, feed %}
+{% from "_parts.html" import pill, stepper, command, feed, carousel, empty %}
 {% block title %}Overview{% endblock %}
 {% block body %}{% set s = health.snapshot %}{% set services = s.get('services') or {} %}
 {% set top = words.banner(health, incidents, waiting) %}
-<section class="banner tone-{{ top.tone }}" aria-label="Current situation">
-  <div><h1>{{ top.title }}</h1><p>{{ top.text }}</p></div>
-  {% if top.href %}<a class="btn primary" href="{{ top.href }}">{{ top.cta }}</a>{% endif %}
+{% set b = s.get('budget') or {} %}
+{% set healthy = services.values()|selectattr('state', 'equalto', 'green')|list|length %}
+{% set strained = services|length - healthy %}
+<section class="situation tone-{{ top.tone }}">
+  <div class="situation-copy">
+    <p class="eyebrow"><span class="live-flag"><span class="live-dot" aria-hidden="true"></span>{{ 'Live control plane' if health.online else 'Last known state' }}</span></p>
+    <h1 class="display">{{ top.title }}</h1>
+    <p class="lead">{{ top.text }}</p>
+    <div class="situation-meta">
+      <span><strong>{{ healthy }}</strong> of {{ services|length }} services healthy</span>
+      <span class="meta-rule" aria-hidden="true"></span>
+      <span><strong>{{ incidents|length }}</strong> incident{{ '' if incidents|length == 1 else 's' }} in motion</span>
+      {% if strained %}<span class="meta-rule" aria-hidden="true"></span><span><strong>{{ strained }}</strong> under strain</span>{% endif %}
+    </div>
+    {% if top.href %}<a class="btn primary situation-cta" href="{{ top.href }}">{{ top.cta }}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% endif %}
+  </div>
+  <aside class="situation-side" aria-label="Control plane status">
+    <p class="eyebrow">Control plane</p>
+    <dl class="hero-facts">
+      <div><dt>Agent loop</dt><dd>{{ 'Running' if health.online else 'Paused' }}</dd></div>
+      <div><dt>Fleet</dt><dd>{{ healthy }} / {{ services|length }} healthy</dd></div>
+      <div><dt>Mode</dt><dd>{{ words.MODES[s.get('mode')][0] if s.get('mode') in words.MODES else 'Unset' }}</dd></div>
+      <div><dt>Breaker</dt><dd>{{ 'Open' if b.get('breaker_open') else 'Closed' }}</dd></div>
+      <div><dt>Fix budget</dt><dd>{{ b.get('limit', 5) - b.get('used', 0) }} of {{ b.get('limit', 5) }} left</dd></div>
+    </dl>
+  </aside>
 </section>
 
-<dl class="stats">
-  <div><dt>Open incidents</dt><dd>{{ incidents|length }}</dd></div>
-  <div><dt>Waiting for you</dt><dd>{{ waiting|length }}</dd></div>
-  <div><dt>Resolved by Sentinel</dt><dd>{{ resolved }}<span class="muted"> of {{ total }}</span></dd></div>
-  <div><dt>Typical time to fix</dt><dd>{{ words.duration(median_fix) }}</dd></div>
+<dl class="stats kpi-strip">
+  <div class="kpi"><dt><span class="eyebrow">Open incidents</span></dt><dd>{{ incidents|length }}</dd><p class="muted small">{{ 'Nothing is open.' if not incidents else 'Ranked by severity and blast radius.' }}</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Waiting for you</span></dt><dd>{{ waiting|length }}</dd><p class="muted small">{{ 'The queue is clear.' if not waiting else 'Risky fixes pause here.' }}</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Resolved by Sentinel</span></dt><dd>{{ resolved }}<span class="kpi-unit"> / {{ total }}</span></dd><p class="muted small">All incidents on record.</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Typical time to fix</span></dt><dd class="kpi-text">{{ words.duration(median_fix) }}</dd><p class="muted small">Median, from detection to resolved.</p></div>
 </dl>
 
-{% if incidents %}<h2>Happening now</h2>
-{% for i in incidents %}{% set st = words.status(i.status) %}
-<article class="card incident-now">
-  <header><h3><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h3>{{ pill(st.label, st.tone) }}</header>
-  <p>{{ words.story(i) }}</p>
-  {{ stepper(words.steps(i, approvals|selectattr('incident_id', 'equalto', i.id)|list)) }}
-  <p class="next"><strong>Your move:</strong> {{ words.next_step(i) }}</p>
-</article>{% endfor %}{% endif %}
+{% if incidents %}
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Live queue</p><h2>Happening now</h2><p class="muted">Follow the loop as it moves.</p></div>
+  {% call carousel('incident-deck', 'Open incidents', 'incidents in motion') %}
+  {% for i in incidents %}{% set st = words.status(i.status) %}
+  <article class="card incident-now">
+    <header><span class="card-index" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span><div class="card-title"><div><p class="eyebrow">{{ st.label }}</p><h3><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h3></div></div>{{ pill(st.label, st.tone) }}</header>
+    <p>{{ words.story(i) }}</p>
+    {{ stepper(words.steps(i, approvals|selectattr('incident_id', 'equalto', i.id)|list)) }}
+    <p class="next"><strong>Your move:</strong> {{ words.next_step(i) }}</p>
+    <a class="text-link" href="/incidents/{{ i.id }}">Open incident <span aria-hidden="true">→</span></a>
+  </article>{% endfor %}
+  {% endcall %}
+</section>
+{% endif %}
 
-{% if quarantine %}<h2>Isolated services</h2>
-{% for q in quarantine %}<article class="card row tone-critical"><div><h3>{{ q }}</h3><p class="muted">Cut off from the application network after failed repairs. Release it once the cause is fixed.</p></div>
-{{ command('release', 'Release ' ~ q, 'primary', writer, {'component': q}) }}</article>{% endfor %}{% endif %}
+{% if quarantine %}
+<section class="block"><div class="section-head"><p class="eyebrow">Quarantine</p><h2>Isolated services</h2><p class="muted">Cut off from the application network after failed repairs.</p></div>
+{% for q in quarantine %}<article class="card row tone-critical"><div><h3>{{ q }}</h3><p class="muted">Release it once the cause is fixed.</p></div>
+{{ command('release', 'Release ' ~ q, 'primary', writer, {'component': q}) }}</article>{% endfor %}
+</section>
+{% endif %}
 
-<h2>Services</h2>
-<p class="muted small">Each line covers the last few minutes. The dashed line is the limit that counts as trouble.</p>
-<div class="grid">
-{% for name, svc in services.items() %}{% set st = words.state(svc.state) %}
-<article class="card service tone-{{ st.tone }}">
-  <header><h3>{{ name }}</h3>{{ pill(st.label, st.tone) }}</header>
-  <p class="muted small">{{ svc.healthy }} of {{ svc.replicas }} {{ 'copy' if svc.replicas == 1 else 'copies' }} healthy</p>
-  {% for key in ['latency_p95_ms','error_rate','cpu_pct','mem_pct'] %}{% set series = svc.series.get(key) %}{% if series %}{% set m = words.metric(key, series[-1], name) %}
-  <div class="metric{% if m.over %} over{% endif %}"><div><span>{{ m.label }}</span><strong>{% if m.over %}<span class="sr">over the limit: </span>▲ {% endif %}{{ m.value }}</strong></div>
-  {{ trend(series, key, name) }}<span class="muted small">limit {{ m.limit_text }}</span></div>{% endif %}{% endfor %}
-  {% if svc.tte_s %}<p class="alert tone-warning">Memory runs out in about {{ words.duration(svc.tte_s) }}.</p>{% endif %}
-</article>
-{% else %}<p class="empty">No readings from the agent yet.</p>{% endfor %}
+<section class="block signal-block">
+  <div class="section-head"><p class="eyebrow">Signal field</p><h2>Pressure across the graph</h2><p class="muted">One shared view of every service. A line that climbs alone points at one service; lines that climb together point at a dependency.</p></div>
+  <div class="split signal-split">
+    <figure class="card chart-card">
+      <header><div><p class="eyebrow">p95 response time</p><h3>Last few minutes</h3></div><span class="pill tone-neutral"><span class="dot neutral" aria-hidden="true"></span>live</span></header>
+      {{ signal_chart(s) }}
+      <p class="muted small chart-note">Hover the field to read every service at the same moment.</p>
+    </figure>
+    <div class="card health-card">
+      <header><div><p class="eyebrow">Comparison</p><h3>Against each limit</h3></div><span class="muted small">{{ services|length }} services</span></header>
+      {{ service_bars(s) }}
+    </div>
+  </div>
+</section>
+
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Inventory</p><h2>Services</h2><p class="muted">Each line covers the last few minutes. The dashed line is the limit that counts as trouble.</p></div>
+  {% if services %}
+  {% call carousel('service-deck', 'Services', 'service cards') %}
+  {% for name, svc in services.items() %}{% set st = words.state(svc.state) %}
+  <article class="card service tone-{{ st.tone }}">
+    <header><div><p class="eyebrow">service</p><h3>{{ name }}</h3></div>{{ pill(st.label, st.tone) }}</header>
+    <p class="muted small">{{ svc.healthy }} of {{ svc.replicas }} {{ 'copy' if svc.replicas == 1 else 'copies' }} healthy</p>
+    {% for key in ['latency_p95_ms','error_rate','cpu_pct','mem_pct'] %}{% set series = svc.series.get(key) %}{% if series %}{% set m = words.metric(key, series[-1], name) %}
+    <div class="metric{% if m.over %} over{% endif %}"><div><span>{{ m.label }}</span><strong>{% if m.over %}<span class="sr">over the limit: </span>▲ {% endif %}{{ m.value }}</strong></div>
+    {{ trend(series, key, name) }}<span class="muted small">limit {{ m.limit_text }}</span></div>{% endif %}{% endfor %}
+    {% if svc.tte_s %}<p class="alert tone-warning">Memory runs out in about {{ words.duration(svc.tte_s) }}.</p>{% endif %}
+  </article>
+  {% endfor %}
+  {% endcall %}
+  {% else %}{{ empty('No readings yet', 'Start sentinel-core. Service cards appear here after the first sync.') }}{% endif %}
+</section>
+
+<div class="split wide">
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Dependency map</p><h2>How requests flow</h2><p class="muted">Arrows run from the caller to the service it depends on.</p></div>
+    <div class="card topology-card">
+      <div class="topology-scene">{{ topology(s) }}</div>
+      <p class="muted small map-note"><span class="map-key" aria-hidden="true"></span>Every service in the graph, with its current state.</p>
+    </div>
+  </section>
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Policy</p><h2>Automation and safety</h2><p class="muted">What Sentinel may do alone, and what is holding it back.</p></div>
+    <div class="card safety-card">
+      <div class="safety-top">
+        {{ gauge((b.get('limit', 5) - b.get('used', 0)), b.get('limit', 5), 'fixes left', 'in the last 10 minutes') if b is defined else '' }}
+        <div class="safety-facts">
+          <div><span class="eyebrow">Circuit breaker</span><div>{% if b.get('breaker_open') %}{{ pill('Open: suggestions only', 'critical') }}{% else %}{{ pill('Closed: automation allowed', 'good') }}{% endif %}</div></div>
+          <div><span class="eyebrow">Phone alerts</span><div>{% if s.get('telegram') %}{{ pill('On', 'good') }}{% else %}{{ pill('Not set up', 'neutral') }}{% endif %}</div></div>
+          <div><span class="eyebrow">Private values hidden</span><div class="redact-count">{% for k, v in (s.get('redaction') or {}).items() %}{{ v }} {{ k }}{% if not loop.last %} · {% endif %}{% else %}<span class="muted">None found so far</span>{% endfor %}</div></div>
+        </div>
+      </div>
+      <div class="modes">{% for key, text in words.MODES.items() %}
+        <div class="mode{% if key == s.get('mode') %} on{% endif %}"><div><strong>{{ text[0] }}</strong>{% if key == s.get('mode') %} {{ pill('Active', 'info') }}{% endif %}<p class="muted small">{{ text[1] }}</p></div>
+        {% if key != s.get('mode') %}{{ command('mode', 'Switch', '', writer, {'mode': key}) }}{% endif %}</div>{% endfor %}
+      </div>
+    </div>
+  </section>
 </div>
 
-<div class="cols">
-<section><h2>How requests flow</h2><div class="card scroll">{{ topology(s) }}<p class="muted small">Arrows run from the caller to the service it depends on.</p></div>
-<h2>Automation and safety</h2>
-<div class="card">
-  <h3>What Sentinel may do alone</h3>
-  <div class="modes">{% for key, text in words.MODES.items() %}
-    <div class="mode{% if key == s.get('mode') %} on{% endif %}"><div><strong>{{ text[0] }}</strong>{% if key == s.get('mode') %} {{ pill('Active', 'info') }}{% endif %}<p class="muted small">{{ text[1] }}</p></div>
-    {% if key != s.get('mode') %}{{ command('mode', 'Switch', '', writer, {'mode': key}) }}{% endif %}</div>{% endfor %}
-  </div>
-  {% set b = s.get('budget') or {} %}
-  <dl class="facts">
-    <div><dt>Fixes used in the last 10 minutes</dt><dd><meter min="0" max="{{ b.get('limit',5) }}" value="{{ b.get('used',0) }}">{{ b.get('used',0) }}</meter> {{ b.get('used',0) }} of {{ b.get('limit',5) }}</dd></div>
-    <div><dt>Circuit breaker</dt><dd>{% if b.get('breaker_open') %}{{ pill('Open: suggestions only', 'critical') }}{% else %}{{ pill('Closed: automation allowed', 'good') }}{% endif %}</dd></div>
-    <div><dt>Phone alerts (Telegram)</dt><dd>{% if s.get('telegram') %}{{ pill('On', 'good') }}{% else %}{{ pill('Not set up', 'neutral') }}{% endif %}</dd></div>
-    <div><dt>Private values hidden from models</dt><dd>{% for k,v in (s.get('redaction') or {}).items() %}{{ v }} {{ k }} {% else %}None found so far{% endfor %}</dd></div>
-  </dl>
-</div></section>
-<section><h2>Recent activity</h2><div class="card">{{ feed(recent) }}<p><a href="/audit">Full activity log</a></p></div></section>
+<div class="split wide">
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Audit trail</p><h2>Recent activity</h2><p class="muted">Every decision is sealed to the one before it.</p></div>
+    <div class="card">{{ feed(recent) }}<p class="card-foot"><a class="text-link" href="/audit">Full activity log <span aria-hidden="true">→</span></a></p></div>
+  </section>
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Reading the board</p><h2>Status, in words</h2><p class="muted">The dot is never the only signal. Each state carries a label.</p></div>
+    <div class="card legend-card">
+      <ul class="status-legend">
+        {% for code, item in words.STATES.items() %}<li class="tone-{{ item[1] }}"><span class="dot {{ item[1] }}" aria-hidden="true"></span><div><strong>{{ item[0] }}</strong><span class="muted small">{{ {'green':'Every replica answers, with headroom.','amber':'One limit is being pressed but the service still answers.','red':'A replica is down or a hard limit is breached.','quarantined':'Removed from the application network on purpose.'}[code] }}</span></div></li>{% endfor %}
+      </ul>
+      <p class="muted small legend-note">A fix that fails verification is undone before the next attempt. After three failed attempts, the service is isolated and a person is called.</p>
+    </div>
+  </section>
 </div>
 {% endblock %}

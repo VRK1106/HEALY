@@ -4,6 +4,7 @@ scenarios:
   - {id: S1, task: s1, component: [inventory], fault: [resource_exhaustion_cpu], first: [scale_out], end: RESOLVED}
   - {id: S2, task: s2, component: [orders], fault: [memory_leak], first: [restart_container], end: RESOLVED, detect_s: 330}
   - {id: S3, task: s3, component: [orders], fault: [db_connection_exhaustion], first: [restart_container], end: RESOLVED}
+  - {id: S3S, task: s3-sticky, component: [orders], fault: [db_connection_exhaustion], first: [restart_container], end: RESOLVED}
   - {id: S4, task: s4, component: [inventory], fault: [bad_deploy], first: [rollback_deployment], end: RESOLVED}
   - {id: S5, task: s5, component: [inventory], fault: [bad_config, crash_loop], first: [restart_container], end: QUARANTINED}
   - {id: S6, task: s6, component: [cloud-canary], fault: [cloud_canary_latency], first: [render_restart], end: RESOLVED, calm_s: 270}

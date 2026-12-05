@@ -161,7 +161,19 @@ def duration(seconds: float | None) -> str:
     if seconds is None:
         return "-"
     seconds = max(0, round(seconds))
-    return f"{seconds} s" if seconds < 120 else f"{seconds // 60} min {seconds % 60} s"
+    if seconds < 120:
+        return f"{seconds} s"
+    minutes, rest = divmod(seconds, 60)
+    return f"{minutes} min" if rest == 0 else f"{minutes} min {rest} s"
+
+
+def ratio(text) -> int | None:
+    """Turn a summary such as "7/9" into a percentage for a bar, or None when it is not a ratio."""
+    left, _, right = str(text).partition("/")
+    try:
+        return round(int(left) / int(right) * 100) if int(right) else None
+    except (TypeError, ValueError):
+        return None
 
 
 def elapsed(record: dict, key: str) -> float | None:

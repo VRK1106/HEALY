@@ -5,3 +5,4 @@ __pycache__/
 data/
 *.db
 *.db-*
+control_plane/static/Marlboro.ttf

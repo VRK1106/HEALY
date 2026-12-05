@@ -1,15 +1,25 @@
 {% extends "base.html" %}
-{% from "_parts.html" import page_head %}
+{% from "_parts.html" import page_head, bar, empty %}
 {% block title %}Evaluation{% endblock %}
 {% block body %}
-{{ page_head('Evaluation', 'How Sentinel did when faults were injected on purpose. The scenarios are self-written and few, so this is not a benchmark.') }}
+{{ page_head('Evaluation', 'How Sentinel did when faults were injected on purpose. The scenarios are self-written and few, so this is not a benchmark.', 'Measured, not claimed') }}
 {% if scenarios %}
-<dl class="stats">{% for k, v in scenarios.summary.items() %}<div><dt>{{ k|capitalize }}</dt><dd class="small-value">{{ v }}</dd></div>{% endfor %}</dl>
-<h2>Every run</h2>
-<p class="muted small">Approvals were given by the test harness in place of a person. MTTD is time to name the problem, MTTR time to fix it.</p>
-<div class="card scroll"><table><thead><tr>{% for c in scenarios.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in scenarios.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-<p class="muted small">Models: {% for k, v in scenarios.models.items() %}{{ k }}={{ v }} {% endfor %}</p>
-{% else %}<div class="card empty">No test run has been uploaded yet.</div>{% endif %}
-<h2>Quiet run with no faults</h2>
-<div class="card">{% if soak %}<p><strong>{{ soak.false_incidents }}</strong> false incident(s) in {{ soak.minutes }} minutes of changing load ({{ soak.per_hour }} per hour).</p>{% else %}<p class="muted">Not run yet.</p>{% endif %}</div>
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Scenario run</p><h2>What happened</h2><p class="muted">{{ scenarios.when }} · {{ scenarios.rows|length }} runs{% if scenarios.models %} · models {% for k, v in scenarios.models.items() %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p></div>
+  <dl class="stats eval-stats">{% for k, v in scenarios.summary.items() %}{% set pct = words.ratio(v) %}
+    <div class="eval-stat"><dt>{{ k|capitalize }}</dt><dd class="small-value">{{ v }}</dd>{% if pct is not none %}{{ bar(pct, 100, k ~ ': ' ~ v) }}<span class="muted small">{{ pct }}%</span>{% endif %}</div>
+  {% endfor %}</dl>
+</section>
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Run ledger</p><h2>Every run</h2><p class="muted">Approvals were given by the test harness in place of a person. MTTD is time to name the problem, MTTR time to fix it.</p></div>
+  <div class="card scroll"><table><thead><tr>{% for c in scenarios.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in scenarios.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+</section>
+{% else %}{{ empty('No test run has been uploaded yet', 'Run the scenario harness, then upload the result. The summary and every run appear here.') }}{% endif %}
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Quiet run</p><h2>No faults, changing load</h2><p class="muted">The false-alarm check. A detector that cries wolf is worse than no detector.</p></div>
+  <div class="card">
+    {% if soak %}<div class="soak-readout"><span class="soak-number">{{ soak.false_incidents }}</span><div><strong>false incident{{ '' if soak.false_incidents == 1 else 's' }}</strong><p class="muted">in {{ soak.minutes }} minutes of changing load ({{ soak.per_hour }} per hour).</p></div></div>
+    {% else %}<p class="muted">Not run yet.</p>{% endif %}
+  </div>
+</section>
 {% endblock %}

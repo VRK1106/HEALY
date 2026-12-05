@@ -76,7 +76,9 @@ def create_app(db: Database | None = None, token: str | None = None, notifier=No
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     pages = Jinja2Templates(directory=ROOT / "templates")
     pages.env.globals.update(trend=charts.trend, latency_chart=charts.latency_chart,
-                             topology=charts.topology, words=words, now=time.time)
+                             topology=charts.topology, signal_chart=charts.signal_chart,
+                             service_bars=charts.service_bars, usage_chart=charts.usage_chart,
+                             gauge=charts.gauge, words=words, now=time.time)
     pages.env.filters["clock"] = lambda ts: time.strftime("%H:%M:%S", time.gmtime(ts)) if ts else "-"
     pages.env.filters["fromjson"] = json.loads
 

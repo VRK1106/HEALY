@@ -1,21 +1,47 @@
-{% set refresh = true %}{% extends "base.html" %}
-{% from "_parts.html" import pill, page_head %}
+{% extends "base.html" %}
+{% from "_parts.html" import pill, page_head, empty %}
 {% block title %}Incidents{% endblock %}
 {% block body %}
-{{ page_head('Incidents', 'Every problem Sentinel has opened, newest first. Select one to see what it saw and did.') }}
+{{ page_head('Incidents', 'Every problem Sentinel has opened, newest first. Select one to see what it saw and what it did.', 'Case files') }}
+{% set ns = namespace(active=0, attention=0, resolved=0) %}
 {% for i in incidents %}{% set st = words.status(i.status) %}
-<article class="card listing">
-  <header><h2><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h2>{{ pill(st.label, st.tone) }}</header>
+{% if i.status in ('AWAITING_APPROVAL', 'ESCALATED', 'ESCALATED_NO_RCA', 'QUARANTINED') %}{% set ns.attention = ns.attention + 1 %}
+{% elif st.ended %}{% set ns.resolved = ns.resolved + 1 %}
+{% else %}{% set ns.active = ns.active + 1 %}{% endif %}
+{% endfor %}
+{% if incidents %}
+<div class="filter-bar" data-filter-bar>
+  <div class="filter-chips" role="group" aria-label="Filter incidents">
+    <button class="chip-btn is-active" type="button" data-filter="all" aria-pressed="true">All <span>{{ incidents|length }}</span></button>
+    <button class="chip-btn" type="button" data-filter="active" aria-pressed="false">In motion <span>{{ ns.active }}</span></button>
+    <button class="chip-btn" type="button" data-filter="attention" aria-pressed="false">Needs a person <span>{{ ns.attention }}</span></button>
+    <button class="chip-btn" type="button" data-filter="resolved" aria-pressed="false">Closed <span>{{ ns.resolved }}</span></button>
+  </div>
+  <label class="search-field"><span class="search-icon" aria-hidden="true"></span><span class="sr">Filter incidents</span><input type="search" data-filter-search placeholder="Filter by service, fault or id" autocomplete="off"></label>
+</div>
+<p class="filter-summary" data-filter-summary aria-live="polite"></p>
+<div class="listing-stack" data-filter-list>
+{% for i in incidents %}{% set st = words.status(i.status) %}
+{% set group = 'attention' if i.status in ('AWAITING_APPROVAL', 'ESCALATED', 'ESCALATED_NO_RCA', 'QUARANTINED') else ('resolved' if st.ended else 'active') %}
+<article class="card listing tone-{{ {'critical':'critical','warning':'warning','info':'info'}.get(i.get('severity', 'info'), 'neutral') }}" data-group="{{ group }}" data-search="{{ (i.id ~ ' ' ~ (i.services|join(' ')) ~ ' ' ~ words.headline(i) ~ ' ' ~ i.status)|lower }}">
+  <div class="listing-rail" aria-hidden="true"></div>
+  <header>
+    <div class="listing-title"><span class="card-index" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span><div><p class="eyebrow">{{ i.get('severity', 'info')|capitalize }} severity · {{ i.opened|clock }} UTC</p><h2><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h2></div></div>
+    <div class="listing-badges">{{ pill(st.label, st.tone) }}</div>
+  </header>
   <p>{{ words.story(i) }}</p>
   <dl class="inline-facts">
-    <div><dt>Incident</dt><dd>{{ i.id }}</dd></div>
+    <div><dt>Incident</dt><dd><span class="mono">{{ i.id }}</span></dd></div>
     <div><dt>Started</dt><dd>{{ i.opened|clock }} UTC</dd></div>
-    <div><dt>Severity</dt><dd>{{ i.severity|capitalize }}</dd></div>
     <div><dt>Services affected</dt><dd>{{ i.services|join(', ') }}</dd></div>
-    <div><dt>Time to resolve</dt><dd>{{ words.duration(words.elapsed(i, 'resolved')) }}</dd></div>
+    <div><dt>Time to resolve</dt><dd>{% if (i.get('timings') or {}).get('resolved') %}{{ words.duration(words.elapsed(i, 'resolved')) }}{% else %}Still open{% endif %}</dd></div>
     <div><dt>Fixes tried</dt><dd>{{ i.get('attempts_log', [])|length }}</dd></div>
     <div><dt>Alerts grouped</dt><dd>{{ i.raw_alerts }} into 1</dd></div>
   </dl>
+  <a class="card-open" href="/incidents/{{ i.id }}"><span class="sr">Open {{ i.id }}</span><span aria-hidden="true">→</span></a>
 </article>
-{% else %}<div class="card empty">No incidents yet. When something goes wrong it appears here.</div>{% endfor %}
+{% endfor %}
+</div>
+<p class="filter-empty" data-filter-empty hidden>No incidents match that filter.</p>
+{% else %}{{ empty('No incidents yet', 'When something goes wrong, Sentinel opens a case here with the evidence it used.') }}{% endif %}
 {% endblock %}

@@ -1,16 +1,47 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% from "_parts.html" import page_head %}
+{% from "_parts.html" import page_head, bar, empty %}
 {% block title %}Insights{% endblock %}
 {% block body %}{% set services = health.snapshot.get('services') or {} %}
-{{ page_head('Insights', 'Early warnings, sizing hints and what the language models cost.') }}
-<h2>Running out of memory</h2>
-<div class="card"><ul class="plain">{% for n, s in services.items() if s.tte_s %}<li class="bad">{{ n }}: reaches its memory limit in about {{ words.duration(s.tte_s) }} at the current rate.</li>{% else %}<li class="muted">No service is on course to run out.</li>{% endfor %}</ul></div>
-<h2>Sizing hints</h2>
-<p class="muted small">Rough guidance from a few minutes of data, not a cost model.</p>
-<div class="card"><ul class="plain">{% for n, s in services.items() if s.rightsizing %}<li><strong>{{ n }}</strong>: {{ s.rightsizing }}</li>{% else %}<li class="muted">No hints right now.</li>{% endfor %}</ul></div>
-<h2>Which model does which job</h2>
-<dl class="stats">{% for k, v in (health.snapshot.get('models') or {}).items() %}<div><dt>{{ k|capitalize }}</dt><dd class="small-value">{{ 'Built-in rules' if v == 'rules' else v }}</dd></div>{% endfor %}</dl>
-<h2>Model usage per incident</h2>
-<div class="card scroll"><table><thead><tr><th>Incident</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Adaption credits</th></tr></thead><tbody>
-{% for u in usage %}<tr><td>{{ u.incident or '-' }}</td><td>{{ u.model }}</td><td class="num">{{ u['in'] }}</td><td class="num">{{ u.out }}</td><td class="num">{{ '%.5f'|format(u.credits) }}</td></tr>{% else %}<tr><td colspan="5" class="empty">No model calls recorded.</td></tr>{% endfor %}</tbody></table></div>
+{{ page_head('Insights', 'Early warnings, sizing hints and what the language models cost.', 'Forward view') }}
+{% set ns = namespace(tokens=0, credits=0, models=[]) %}
+{% for u in usage %}{% set ns.tokens = ns.tokens + (u['in'] or 0) + (u.out or 0) %}{% set ns.credits = ns.credits + (u.credits or 0) %}{% if u.model not in ns.models %}{% set ns.models = ns.models + [u.model] %}{% endif %}{% endfor %}
+<dl class="stats kpi-strip">
+  <div class="kpi"><dt><span class="eyebrow">Tokens recorded</span></dt><dd>{{ "{:,}".format(ns.tokens) }}</dd><p class="muted small">Across every model call.</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Adaption credits</span></dt><dd class="kpi-text">{{ '%.4f'|format(ns.credits) }}</dd><p class="muted small">As reported by the router.</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Model families</span></dt><dd>{{ ns.models|length }}</dd><p class="muted small">Each job has its own chain.</p></div>
+  <div class="kpi"><dt><span class="eyebrow">Services watched</span></dt><dd>{{ services|length }}</dd><p class="muted small">{{ services.values()|selectattr('state', 'equalto', 'green')|list|length }} healthy right now.</p></div>
+</dl>
+
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Spend shape</p><h2>Tokens by model</h2><p class="muted">Input and output are different costs. The split matters more than the total.</p></div>
+  <div class="split wide">
+    <div class="card usage-card">{{ usage_chart(usage) }}</div>
+    <div class="card">
+      <header><div><p class="eyebrow">Routing table</p><h3>Which model does which job</h3></div></header>
+      <dl class="facts compact">
+        {% for k, v in (health.snapshot.get('models') or {}).items() %}<div><dt>{{ k|capitalize }}</dt><dd>{{ 'Built-in rules' if v == 'rules' else v }}</dd></div>{% else %}<p class="empty-inline">No routing information yet.</p>{% endfor %}
+      </dl>
+    </div>
+  </div>
+</section>
+
+<div class="split wide">
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Forecast</p><h2>Running out of memory</h2><p class="muted">A Theil-Sen slope on recent memory. A warning appears before the replica dies.</p></div>
+    <div class="card">
+      {% for n, s in services.items() if s.tte_s %}<div class="forecast-row"><div class="forecast-head"><strong class="bad">{{ n }}</strong><span>{{ words.duration(s.tte_s) }} left</span></div>{{ bar(s.tte_s, 300, n ~ ' reaches its memory limit in ' ~ words.duration(s.tte_s)) }}<p class="muted small">At the current rate.</p></div>
+      {% else %}{{ empty('No service is on course to run out', 'Memory pressure is checked on every collection cycle.') }}{% endfor %}
+    </div>
+  </section>
+  <section class="block">
+    <div class="section-head"><p class="eyebrow">Sizing</p><h2>Right-sizing hints</h2><p class="muted">Rough guidance from a few minutes of data, not a cost model.</p></div>
+    <div class="card"><ul class="plain spaced">{% for n, s in services.items() if s.rightsizing %}<li><strong>{{ n }}</strong>: {{ s.rightsizing }}</li>{% else %}<li class="muted">No hints right now.</li>{% endfor %}</ul></div>
+  </section>
+</div>
+
+<section class="block">
+  <div class="section-head"><p class="eyebrow">Ledger</p><h2>Model usage per incident</h2><p class="muted">Grouped by incident and model. Credits are shown exactly as reported.</p></div>
+  <div class="card scroll"><table><thead><tr><th>Incident</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Adaption credits</th></tr></thead><tbody>
+  {% for u in usage %}<tr><td>{{ u.incident or '-' }}</td><td>{{ u.model }}</td><td class="num">{{ u['in'] }}</td><td class="num">{{ u.out }}</td><td class="num">{{ '%.5f'|format(u.credits) }}</td></tr>{% else %}<tr><td colspan="5" class="empty">No model calls recorded.</td></tr>{% endfor %}</tbody></table></div>
+</section>
 {% endblock %}
