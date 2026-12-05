@@ -8,6 +8,7 @@ EFFECT = 1.2
 MAX_ERROR_RATE = 0.01
 MIN_SAMPLES = 20
 ABSOLUTE_P95_MS = 300.0
+P95_SLACK_MS = 50.0                # a fast baseline makes 1.2x smaller than normal jitter
 WORSE_ERROR_STEP = 0.05
 
 
@@ -49,9 +50,10 @@ def judge(baseline: list, pre_action: list, post: list, still_firing=(), slo_ms:
         report["p_value"], report["effect_size"] = float(f"{p:.3g}"), round(ratio, 3)
         if p < ALPHA and ratio > EFFECT:
             reasons.append(f"latency still shifted: p={p:.2g}, median {ratio:.2f}x baseline")
-        limit = EFFECT * report["baseline"]["p95"]
+        limit = max(EFFECT * report["baseline"]["p95"], report["baseline"]["p95"] + P95_SLACK_MS)
+        report["p95_limit_ms"] = round(limit, 1)
         if after["p95"] >= limit:
-            reasons.append(f"p95 {after['p95']:.0f} ms is not under {limit:.0f} ms (1.2x baseline)")
+            reasons.append(f"p95 {after['p95']:.0f} ms is not under the limit of {limit:.0f} ms")
     else:
         report["note"] = "baseline too short, judged against the absolute SLO only"
         if after["p95"] >= slo_ms:

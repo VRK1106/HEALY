@@ -256,9 +256,10 @@ def checklist(report: dict | None) -> list[dict]:
              "detail": f"{post['error_rate'] * 100:.1f}% failed"}]
     p, effect = report.get("p_value"), report.get("effect_size")
     if base.get("p95") and p is not None:
-        rows.append({"label": "Slowest 5% are close to normal (under 1.2x)",
-                     "ok": post["p95"] < 1.2 * base["p95"],
-                     "detail": f"{post['p95']:.0f} ms now, {base['p95']:.0f} ms before the incident"})
+        limit = report.get("p95_limit_ms") or 1.2 * base["p95"]
+        rows.append({"label": "Slowest 5% are close to normal", "ok": post["p95"] < limit,
+                     "detail": f"{post['p95']:.0f} ms now, {base['p95']:.0f} ms before the incident, "
+                               f"limit {limit:.0f} ms"})
         rows.append({"label": "No lasting slowdown (statistical test)", "ok": not (p < 0.01 and effect > 1.2),
                      "detail": f"typical request is {effect:.2f}x normal, p = {p:.3g}"})
     else:

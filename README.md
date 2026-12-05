@@ -95,6 +95,9 @@ only on a machine and application you own.
 - The socket proxy also allows image reads, which `docker compose` needs.
 - Quarantine does not count against the action budget.
 - The cloud canary uses a 1500 ms latency floor; local services use 300 ms.
+- Verification allows p95 up to 1.2x the baseline **or** baseline + 50 ms, whichever is larger. With a 70 ms
+  baseline the plain 1.2x rule failed services that had recovered.
+- The local model may only overrule undecided rules with `bad_config` or `resource_exhaustion_cpu`.
 - Knowledge-base vectors are stored in the agent's SQLite file, not in pgvector.
 - Not built: MCP server, two-person approval, AutoScientist, Vercel.
 

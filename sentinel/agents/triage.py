@@ -5,6 +5,8 @@ from . import prompt
 from .schemas import Triage
 
 DB_TEXT = ("too many clients", "too many connections", "remaining connection slots")
+# Every other class has a tell-tale sign that the rules would have found. Without it a model may not choose it.
+OPEN_TO_MODEL = ("bad_config", "resource_exhaustion_cpu")
 
 
 def rules(facts: dict) -> tuple[str, bool, str]:
@@ -37,7 +39,7 @@ def run(router, facts: dict, pack: dict, incident: str) -> dict:
     reply, model = router.structured("triage", prompt("triage"), json.dumps(pack), Triage, incident)
     if reply:
         result.update(source=model, model_class=reply.symptom_class, rationale=reply.rationale[:400] or why)
-        if not decisive:
+        if not decisive and reply.symptom_class in OPEN_TO_MODEL:
             result["symptom_class"] = reply.symptom_class
         # a model may call something noise, but never a critical incident
         result["is_noise"] = bool(reply.is_noise and facts["severity"] != "critical" and not decisive)

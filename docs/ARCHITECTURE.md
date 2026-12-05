@@ -177,7 +177,8 @@ the risk policy applies whatever the order.
 2. Send 30 synthetic requests through the gateway.
 3. Collect a 60 s soak window.
 4. **PASS** needs: error rate under 1%; no significant latency shift against the baseline stored before the incident
-   (fail when Mann-Whitney p < 0.01 *and* median above 1.2x); p95 under 1.2x baseline p95; fired CPU and memory signals
+   (fail when Mann-Whitney p < 0.01 *and* median above 1.2x); p95 under the larger of 1.2x baseline p95 and
+   baseline p95 + 50 ms; fired CPU and memory signals
    back under their floors. With fewer than 20 baseline samples an absolute p95 limit is used and the report says so.
 5. **WORSE** compares against the window just before the action; it runs `undo()` before counting the failure.
 
