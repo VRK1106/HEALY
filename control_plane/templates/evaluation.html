@@ -1,9 +1,15 @@
 {% extends "base.html" %}
-{% block body %}<h1>Evaluation</h1>
-<p class="muted">Scenario set is self-authored and small. It is not a benchmark score.</p>
-{% if scenarios %}<p>Models: {% for k, v in scenarios.models.items() %}{{ k }}={{ v }} {% endfor %}. Approvals in the run were given by the harness standing in for a human.</p>
-<table><tr>{% for c in scenarios.columns %}<th>{{ c }}</th>{% endfor %}</tr>{% for row in scenarios.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</table>
-<h2>Summary</h2><ul>{% for k, v in scenarios.summary.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>
-{% else %}<p class="muted">No scenario run uploaded yet. Run <code>make eval</code>.</p>{% endif %}
-<h2>No-fault soak</h2>{% if soak %}<p>{{ soak.minutes }} minutes of variable load: {{ soak.false_incidents }} false incident(s), {{ soak.per_hour }} per hour.</p>{% else %}<p class="muted">Not run yet.</p>{% endif %}
+{% from "_parts.html" import page_head %}
+{% block title %}Evaluation{% endblock %}
+{% block body %}
+{{ page_head('Evaluation', 'How Sentinel did when faults were injected on purpose. The scenarios are self-written and few, so this is not a benchmark.') }}
+{% if scenarios %}
+<dl class="stats">{% for k, v in scenarios.summary.items() %}<div><dt>{{ k|capitalize }}</dt><dd class="small-value">{{ v }}</dd></div>{% endfor %}</dl>
+<h2>Every run</h2>
+<p class="muted small">Approvals were given by the test harness in place of a person. MTTD is time to name the problem, MTTR time to fix it.</p>
+<div class="card scroll"><table><thead><tr>{% for c in scenarios.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in scenarios.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<p class="muted small">Models: {% for k, v in scenarios.models.items() %}{{ k }}={{ v }} {% endfor %}</p>
+{% else %}<div class="card empty">No test run has been uploaded yet.</div>{% endif %}
+<h2>Quiet run with no faults</h2>
+<div class="card">{% if soak %}<p><strong>{{ soak.false_incidents }}</strong> false incident(s) in {{ soak.minutes }} minutes of changing load ({{ soak.per_hour }} per hour).</p>{% else %}<p class="muted">Not run yet.</p>{% endif %}</div>
 {% endblock %}

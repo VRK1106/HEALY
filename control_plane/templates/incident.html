@@ -1,47 +1,70 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% block title %} {{ i.id }}{% endblock %}
-{% block body %}
-<h1>{{ i.id }} <span class="badge {{ i.severity }}">{{ i.severity }}</span> <span class="badge">{{ i.status }}</span></h1>
-<p>{{ i.raw_alerts }} anomalies &rarr; 1 incident. Services: {{ i.services|join(', ') }}. Suspected root: <strong>{{ i.root }}</strong>. Symptom: {{ i.get('symptom','-') }}.</p>
-{% if (i.get('injection') or {}).get('flag') %}<p class="bad"><span class="badge">untrusted content</span> The logs contain text that looks like injected instructions (+3 risk):</p>
-<pre>{{ i.injection.lines|join('\n') }}</pre>{% endif %}
+{% from "_parts.html" import pill, stepper, decision, feed %}
+{% block title %}{{ i.id }}{% endblock %}
+{% block body %}{% set st = words.status(i.status) %}{% set rca = i.get('rca') %}
+{% set top = rca.hypotheses[0] if rca and rca.hypotheses else none %}
+<p class="crumbs"><a href="/incidents">Incidents</a> / {{ i.id }}</p>
+<section class="banner tone-{{ st.tone }}">
+  <div><h1>{{ words.headline(i) }}</h1><p>{{ words.story(i) }}</p></div>{{ pill(st.label, st.tone) }}
+</section>
+{{ stepper(words.steps(i, approvals)) }}
+<p class="next"><strong>Your move:</strong> {{ words.next_step(i) }}</p>
 
-<h2>Evidence</h2>
-<table><tr><th>ID</th><th>Kind</th><th>Observation</th></tr>
-{% for e in i.evidence.values() %}<tr id="{{ e.id }}"><td class="chip">{{ e.id }}</td><td>{{ e.kind }}</td><td>{{ e.text }}</td></tr>{% endfor %}</table>
-{% set svc = (health.snapshot.get('services') or {}).get(i.root) %}
-{% if svc %}<p>{% for key, series in svc.series.items() %}{{ key }} {{ sparkline(series, key) }} {% endfor %}</p>{% endif %}
-{% if i.get('templates') %}<h2>Log templates</h2><table><tr><th>Count</th><th>Sample (redacted)</th></tr>{% for t in i.templates %}<tr><td>{{ t.count }}</td><td><code>{{ t.sample }}</code></td></tr>{% endfor %}</table>{% endif %}
+<dl class="stats">
+  <div><dt>Likely source</dt><dd>{{ i.root or '-' }}</dd></div>
+  <div><dt>Confidence in that</dt><dd>{% if top %}{{ (top.confidence * 100)|round|int }}%{% else %}-{% endif %}</dd></div>
+  <div><dt>Time to resolve</dt><dd>{{ words.duration(words.elapsed(i, 'resolved')) }}</dd></div>
+  <div><dt>Alerts grouped</dt><dd>{{ i.raw_alerts }}<span class="muted"> into 1</span></dd></div>
+</dl>
 
-<h2>AI root-cause analysis</h2>
-{% set rca = i.get('rca') %}{% if rca %}
-<p class="muted">Source: {{ rca.source }}. Self-consistency: {{ rca.consistency.get('level') }}{% if rca.consistency.get('votes') %} ({{ rca.consistency.agree }}/{{ rca.consistency.votes }} votes){% endif %}.
-Grounding: {{ i.grounding.grounded }}/{{ i.grounding.claims }} claims supported by evidence.</p>
-{% for h in rca.hypotheses %}<h3>{{ loop.index }}. {{ h.component }}: {{ h.fault_type }} (confidence {{ '%.2f'|format(h.confidence) }})</h3><ul>
-{% for c in h.claims %}<li>{{ c.text }} {% for e in c.evidence_ids %}<a class="chip" href="#{{ e }}">{{ e }}</a> {% endfor %}{% if not c.grounded %}<span class="bad">not grounded: {{ c.why_not }}</span>{% endif %}</li>{% endfor %}</ul>{% endfor %}
-{% else %}<p class="muted">Not run yet.</p>{% endif %}
-{% if i.get('similar') %}<h3>Similar past incidents</h3><ul>{% for s in i.similar %}<li>{{ s.text }} <span class="muted">({{ s.source }}, similarity {{ s.similarity }})</span></li>{% endfor %}</ul>{% endif %}
+{% for a in approvals if a.status == 'pending' %}{{ decision(a, none, writer) }}{% endfor %}
 
-<h2>Plan and risk</h2>
-<table><tr><th>Action</th><th>Verdict</th><th>Why</th><th>Dry run</th></tr>
-{% for p in i.get('plan_history', []) %}<tr><td>{{ p.action }} &rarr; {{ p.target }}<br><span class="muted">{{ p.source }}</span></td><td class="{{ p.decision }}"><span class="badge">{{ p.decision }}</span> {{ p.score }}</td><td>{% for r in p.reasons %}{{ r }}<br>{% endfor %}</td><td>{{ p.dry_run }}</td></tr>{% endfor %}
-{% for r in i.get('rejected', []) %}<tr><td>{{ r.action }} &rarr; {{ r.target }}<br><span class="muted">{{ r.model }}</span></td><td class="REJECT"><span class="badge">REJECT</span></td><td>not in the registry</td><td>-</td></tr>{% endfor %}</table>
+{% if (i.get('injection') or {}).get('flag') %}<div class="alert tone-critical"><strong>Planted instructions found in the logs.</strong> Sentinel treated them as data and raised the risk of every fix.<pre>{{ i.injection.lines|join('\n') }}</pre></div>{% endif %}
 
-<h2>Approvals</h2>
-{% for a in approvals %}<p><strong>{{ a.data.action }} on {{ a.data.target }}</strong>: <span class="badge">{{ a.status }}</span>{% if a.decided_by %} by {{ a.decided_by }} via {{ a.channel }} at {{ a.decided_at|clock }} UTC{% endif %}
-{% if a.status == 'pending' %} <a href="/approvals">decide</a>{% endif %}</p>{% else %}<p class="muted">None needed so far.</p>{% endfor %}
+<h2>What Sentinel did</h2>
+{% for a in i.get('attempts_log', []) %}{% set res = words.result(a.result) %}{% set r = a.get('report') %}
+<article class="card attempt tone-{{ res.tone }}">
+  <header><h3>{{ loop.index }}. {{ words.action(a.action, a.target) }}</h3>{{ pill(res.label, res.tone) }}</header>
+  {% set checks = words.checklist(r) %}
+  {% if checks %}<p class="muted small">Measured for {{ r.get('soak_seconds', '-') }} s after the fix. All checks must pass.</p>
+  <ul class="checks">{% for c in checks %}<li class="{{ 'ok' if c.ok else 'no' }}"><span aria-hidden="true">{{ '✓' if c.ok else '✕' }}</span><div><strong><span class="sr">{{ 'Passed: ' if c.ok else 'Failed: ' }}</span>{{ c.label }}</strong>{% if c.detail %}<span class="muted small">{{ c.detail }}</span>{% endif %}</div></li>{% endfor %}</ul>
+  {{ latency_chart(r) }}{% endif %}
+  {% if a.reasons and not checks %}<ul class="plain">{% for reason in a.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+</article>
+{% else %}<div class="card empty">{% if st.ended %}No fix was run.{% else %}No fix has finished yet.{% endif %}</div>{% endfor %}
 
-<h2>Attempts ladder</h2>
-{% for a in i.get('attempts_log', []) %}<h3>{{ loop.index }}. {{ a.action }} &rarr; {{ a.target }} <span class="badge {{ a.result }}">{{ a.result }}</span></h3>
-{% set r = a.get('report') %}{% if r %}<p>p-value {{ r.p_value }}, effect size (median ratio) {{ r.effect_size }}. Error rate {{ r.post.error_rate }} (baseline {{ r.baseline.error_rate }}). p95 {{ r.post.p95 }} ms (baseline {{ r.baseline.p95 }} ms). Soak {{ r.get('soak_seconds') }} s, a demo setting; production would use longer windows.</p>
-{{ latency_chart(r) }}{% endif %}{% for reason in a.reasons %}<div class="muted">{{ reason }}</div>{% endfor %}
-{% else %}<p class="muted">No action yet.</p>{% endfor %}
+<h2>Why it thinks so</h2>
+{% if rca %}<div class="card">
+  <p class="muted small">Analysis by {{ 'built-in rules' if rca.source == 'rules' else rca.source }}. {{ i.grounding.grounded }} of {{ i.grounding.claims }} statements are backed by the evidence below.{% if rca.consistency.get('votes') %} Repeat runs agreed {{ rca.consistency.agree }} of {{ rca.consistency.votes }} times.{% endif %}</p>
+  {% for h in rca.hypotheses %}<div class="hypothesis{% if loop.first %} lead-one{% endif %}">
+    <h3>{% if loop.first %}Most likely{% else %}Also possible{% endif %}: {{ words.symptom(h.fault_type) }} in {{ h.component }}</h3>
+    <p class="bar"><meter min="0" max="1" value="{{ h.confidence }}"></meter> {{ (h.confidence * 100)|round|int }}% confidence</p>
+    <ul class="plain">{% for c in h.claims %}<li>{{ c.text }} {% for e in c.evidence_ids %}<a class="chip" href="#{{ e }}">{{ e }}</a> {% endfor %}{% if not c.grounded %}<span class="bad">Not backed by the evidence: {{ c.why_not }}</span>{% endif %}</li>{% endfor %}</ul>
+  </div>{% endfor %}
+</div>{% else %}<div class="card empty">The analysis has not run yet.</div>{% endif %}
 
-<h2>Timeline (from the hash-chained log)</h2>
-<table><tr><th>UTC</th><th>Event</th><th>Actor</th><th>Detail</th></tr>
-{% for e in events %}<tr><td>{{ e.ts|clock }}</td><td>{{ e.type }}</td><td>{{ e.actor }}</td><td>{{ (e.payload_json|fromjson).get('summary','') }}</td></tr>{% endfor %}</table>
+<h2>What Sentinel saw</h2>
+<div class="card scroll"><table><thead><tr><th>Observation</th><th>Type</th><th>Reference</th></tr></thead><tbody>
+{% for e in i.evidence.values() %}<tr id="{{ e.id }}"><td>{{ e.text }}</td><td>{{ e.kind|capitalize }}</td><td><span class="chip">{{ e.id }}</span></td></tr>{% endfor %}</tbody></table></div>
 
-<h2>Recovery report</h2>
-{% if i.get('postmortem') %}<p><a href="/incidents/{{ i.id }}/postmortem.md">Export Markdown</a></p><pre>{{ i.postmortem }}</pre>{% else %}<p class="muted">Written when the incident ends.</p>{% endif %}
-{% if usage %}<p class="muted">LLM use: {% for u in usage %}{{ u.role }} {{ u.model }} {{ u.tokens_in }}/{{ u.tokens_out }} tokens; {% endfor %}</p>{% endif %}
+<h2>Safety decisions</h2>
+{% for p in i.get('plan_history', []) %}<article class="card">
+  <header><h3>{{ words.action(p.action, p.target) }}</h3>{{ pill({'SAFE':'Safe to run alone','RISKY':'Needs a person','REJECT':'Refused'}.get(p.decision, p.decision), {'SAFE':'good','RISKY':'warning','REJECT':'critical'}.get(p.decision,'neutral')) }}</header>
+  <p class="bar"><meter min="0" max="10" low="2.5" high="2.9" optimum="0" value="{{ p.score }}"></meter> Risk score {{ p.score }}. A score of 3 or more needs a person.</p>
+  <ul class="plain">{% for r in p.reasons %}<li>{{ words.plain(r) }}</li>{% endfor %}</ul>
+  <p class="muted small">Dry run: {{ p.dry_run or 'none' }}</p>
+</article>{% else %}<div class="card empty">No fix has been proposed yet.</div>{% endfor %}
+{% for r in i.get('rejected', []) %}<article class="card tone-critical"><header><h3>{{ r.action }} on {{ r.target or 'nothing' }}</h3>{{ pill('Refused: not an allowed action', 'critical') }}</header><p class="muted small">Proposed by {{ r.model }}.</p></article>{% endfor %}
+
+{% if approvals|rejectattr('status', 'equalto', 'pending')|list %}<h2>Human decisions</h2><div class="card"><ul class="plain">
+{% for a in approvals if a.status != 'pending' %}<li><strong>{{ words.action(a.data.action, a.data.target) }}</strong>: {{ a.status|replace('_',' ') }}{% if a.decided_by %} by {{ a.decided_by }} via {{ a.channel }} at {{ a.decided_at|clock }} UTC{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+
+<h2>Timeline</h2>
+<div class="card">{{ feed(events) }}<p class="muted small">Taken from the tamper-evident log.</p></div>
+
+<h2>More detail</h2>
+{% if i.get('postmortem') %}<details class="card" id="report"><summary>Recovery report</summary><p><a href="/incidents/{{ i.id }}/postmortem.md">Download as Markdown</a></p><pre>{{ i.postmortem }}</pre></details>{% endif %}
+{% if i.get('templates') %}<details class="card" id="logs"><summary>Log patterns (private values hidden)</summary><div class="scroll"><table><thead><tr><th>Seen</th><th>Example line</th></tr></thead><tbody>{% for t in i.templates %}<tr><td>{{ t.count }}</td><td><code>{{ t.sample }}</code></td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
+{% if i.get('similar') %}<details class="card" id="similar"><summary>Similar past incidents</summary><ul class="plain">{% for s in i.similar %}<li>{{ s.text }} <span class="muted small">{{ s.source }}, similarity {{ s.similarity }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if usage %}<details class="card" id="usage"><summary>Model usage</summary><ul class="plain">{% for u in usage %}<li>{{ u.role }}: {{ u.model }}, {{ u.tokens_in }} tokens in, {{ u.tokens_out }} out</li>{% endfor %}</ul></details>{% endif %}
 {% endblock %}

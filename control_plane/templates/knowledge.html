@@ -1,11 +1,16 @@
 {% extends "base.html" %}
-{% block body %}<h1>Knowledge base</h1>
-<form method="get"><label>Search <input name="q" value="{{ q }}"></label> <button>Search</button> <span class="muted">keyword search here; the agent ranks by embedding</span></form>
-<h2>Action success (Laplace estimate)</h2>
-<table><tr><th>Symptom</th><th>Action</th><th>Worked</th><th>Failed</th><th>Estimate</th></tr>
-{% for r in stats %}<tr><td>{{ r.symptom }}</td><td>{{ r.action }}</td><td>{{ r.s }}</td><td>{{ r.f }}</td><td>{{ r.estimate }}</td></tr>{% endfor %}</table>
+{% from "_parts.html" import page_head %}
+{% block title %}Knowledge{% endblock %}
+{% block body %}
+{{ page_head('Knowledge', 'What Sentinel remembers: which fixes work, and notes on past problems.') }}
+<h2>Which fixes work</h2>
+<p class="muted small">Used to decide which fix to try first. The starting figures are synthetic.</p>
+<div class="card scroll"><table><thead><tr><th>Problem</th><th>Fix</th><th>Worked</th><th>Failed</th><th>Expected success</th></tr></thead><tbody>
+{% for r in stats %}<tr><td>{{ words.symptom(r.symptom) }}</td><td>{{ words.action(r.action, 'the service') }}</td><td class="num">{{ r.s }}</td><td class="num">{{ r.f }}</td><td><meter min="0" max="1" value="{{ r.estimate }}"></meter> {{ (r.estimate * 100)|round|int }}%</td></tr>
+{% else %}<tr><td colspan="5" class="empty">Nothing synced yet.</td></tr>{% endfor %}</tbody></table></div>
 <h2>Runbooks and past incidents</h2>
-<table><tr><th>Kind</th><th>Title</th><th>Text</th><th>Source</th></tr>
-{% for d in docs %}<tr><td>{{ d.kind }}</td><td>{{ d.title }}</td><td>{{ d.text }}</td><td>{{ d.source }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Nothing synced yet.</td></tr>{% endfor %}</table>
-<p><a href="/api/export/preferences">Export preference pairs (JSONL)</a>: the hook for a future AutoScientist DPO run, which needs at least 12,000 pairs. Sentinel does not learn online.</p>
+<form class="card filters" method="get"><label for="q">Search</label><input id="q" name="q" value="{{ q }}" placeholder="for example: memory"><button class="btn primary">Search</button></form>
+<div class="card scroll"><table><thead><tr><th>Title</th><th>Note</th><th>Kind</th><th>Where it came from</th></tr></thead><tbody>
+{% for d in docs %}<tr><td>{{ d.title }}</td><td>{{ d.text }}</td><td>{{ d.kind|capitalize }}</td><td>{{ d.source }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No matching notes.</td></tr>{% endfor %}</tbody></table></div>
+<p><a href="/api/export/preferences">Download decision pairs (JSONL)</a> <span class="muted small">for possible future training. Sentinel does not train on them.</span></p>
 {% endblock %}

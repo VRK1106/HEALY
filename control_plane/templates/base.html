@@ -1,17 +1,45 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sentinel{% block title %}{% endblock %}</title><link rel="stylesheet" href="/static/app.css">
-<script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script></head>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}Dashboard{% endblock %} · Sentinel</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
 <body>
-<nav aria-label="Main"><strong>Sentinel</strong><a href="/">Overview</a><a href="/incidents">Incidents</a><a href="/approvals">Approvals</a>
-<a href="/audit">Actions &amp; audit</a><a href="/knowledge">Knowledge</a><a href="/insights">Insights</a><a href="/evaluation">Evaluation</a>
-{% if read_only %}<span class="muted">read-only (no CONTROL_TOKEN set)</span>
-{% elif not writer %}<form class="inline" method="post" action="/login"><label>Token <input type="password" name="token" required></label> <button>Sign in</button></form>
-{% else %}<span class="muted">signed in</span>{% endif %}</nav>
-{% block live %}
-<main id="live" {% if refresh %}hx-get="{{ request.url }}" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML"{% endif %}>
-<p role="status">{% if health.online %}<span class="ok">Laptop agent: online</span>, {{ health.age_s }} s ago{% elif health.age_s is none %}<span class="warning">Laptop agent: never connected</span>{% else %}<span class="bad">LAPTOP AGENT OFFLINE</span>, last seen {{ health.age_s }} s ago. Data below is the last known state.{% endif %}{% if health.backlog %} Resyncing {{ health.backlog }} events.{% endif %}</p>
+<a class="skip" href="#live">Skip to content</a>
+<div class="shell">
+<header class="side">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12h2.4l1.4-3 1.8 6 1.3-3h2.1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    <span>Sentinel</span>
+  </a>
+  <nav aria-label="Main">
+    {% set path = request.url.path %}
+    {% for href, label in [('/','Overview'),('/incidents','Incidents'),('/approvals','Approvals'),('/audit','Activity log'),('/knowledge','Knowledge'),('/insights','Insights'),('/evaluation','Evaluation')] %}
+    <a href="{{ href }}" {% if path == href or (href != '/' and path.startswith(href ~ '/')) %}aria-current="page"{% endif %}>{{ label }}{% if href == '/approvals' %}<span id="nav-count" {% if waiting %}class="count"{% endif %}>{% if waiting %}{{ waiting|length }}<span class="sr"> waiting</span>{% endif %}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <div class="side-foot">
+    <div id="agent-state" class="agent" role="status">
+      {% if health.online %}<span class="dot good"></span><div><strong>Agent online</strong><span class="muted">updated {{ health.age_s }} s ago</span></div>
+      {% elif health.age_s is none %}<span class="dot warning"></span><div><strong>Agent never connected</strong><span class="muted">start sentinel-core</span></div>
+      {% else %}<span class="dot critical"></span><div><strong>Agent offline</strong><span class="muted">last seen {{ words.duration(health.age_s) }} ago{% if health.backlog %}, resyncing {{ health.backlog }}{% endif %}</span></div>{% endif %}
+    </div>
+    {% if read_only %}<p class="muted small">Read-only: no control token is configured.</p>
+    {% elif writer %}<p class="muted small">Signed in as operator.</p>
+    {% else %}<form class="signin" method="post" action="/login"><label for="token">Operator token</label>
+      <div><input id="token" type="password" name="token" required autocomplete="current-password"><button class="btn primary">Sign in</button></div>
+      <p class="muted small">Needed to approve fixes or change settings.</p></form>{% endif %}
+  </div>
+</header>
+<main id="live" tabindex="-1" {% if refresh %}hx-get="{{ request.url }}" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML" hx-select-oob="#nav-count,#agent-state"{% endif %}>
+{% if not health.online and health.age_s is not none %}<p class="alert tone-critical" role="alert">The agent is offline. You are looking at the last known state.</p>{% endif %}
 {% block body %}{% endblock %}
 </main>
-{% endblock %}
-</body></html>
+</div>
+</body>
+</html>

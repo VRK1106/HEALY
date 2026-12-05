@@ -1,9 +1,16 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% block body %}<h1>Insights (lite)</h1>
-<h2>Time to exhaustion</h2><ul>{% set any = false %}{% for n, s in (health.snapshot.get('services') or {}).items() %}{% if s.tte_s %}<li class="bad">{{ n }}: memory limit in about {{ (s.tte_s/60)|round(1) }} min (Theil-Sen slope)</li>{% endif %}{% else %}<li class="muted">No data.</li>{% endfor %}</ul>
-<h2>Rightsizing hints (illustrative)</h2><ul>{% for n, s in (health.snapshot.get('services') or {}).items() %}{% if s.rightsizing %}<li>{{ n }}: {{ s.rightsizing }}</li>{% endif %}{% endfor %}</ul>
-<h2>LLM tokens and credits per incident</h2>
-<table><tr><th>Incident</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Adaption credits</th></tr>
-{% for u in usage %}<tr><td>{{ u.incident or '-' }}</td><td>{{ u.model }}</td><td>{{ u['in'] }}</td><td>{{ u.out }}</td><td>{{ '%.5f'|format(u.credits) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No model calls recorded (rules-only mode records none).</td></tr>{% endfor %}</table>
-{% set m = health.snapshot.get('models') or {} %}<p class="muted">Model per role: {% for k, v in m.items() %}{{ k }}={{ v }} {% endfor %}</p>
+{% from "_parts.html" import page_head %}
+{% block title %}Insights{% endblock %}
+{% block body %}{% set services = health.snapshot.get('services') or {} %}
+{{ page_head('Insights', 'Early warnings, sizing hints and what the language models cost.') }}
+<h2>Running out of memory</h2>
+<div class="card"><ul class="plain">{% for n, s in services.items() if s.tte_s %}<li class="bad">{{ n }}: reaches its memory limit in about {{ words.duration(s.tte_s) }} at the current rate.</li>{% else %}<li class="muted">No service is on course to run out.</li>{% endfor %}</ul></div>
+<h2>Sizing hints</h2>
+<p class="muted small">Rough guidance from a few minutes of data, not a cost model.</p>
+<div class="card"><ul class="plain">{% for n, s in services.items() if s.rightsizing %}<li><strong>{{ n }}</strong>: {{ s.rightsizing }}</li>{% else %}<li class="muted">No hints right now.</li>{% endfor %}</ul></div>
+<h2>Which model does which job</h2>
+<dl class="stats">{% for k, v in (health.snapshot.get('models') or {}).items() %}<div><dt>{{ k|capitalize }}</dt><dd class="small-value">{{ 'Built-in rules' if v == 'rules' else v }}</dd></div>{% endfor %}</dl>
+<h2>Model usage per incident</h2>
+<div class="card scroll"><table><thead><tr><th>Incident</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Adaption credits</th></tr></thead><tbody>
+{% for u in usage %}<tr><td>{{ u.incident or '-' }}</td><td>{{ u.model }}</td><td class="num">{{ u['in'] }}</td><td class="num">{{ u.out }}</td><td class="num">{{ '%.5f'|format(u.credits) }}</td></tr>{% else %}<tr><td colspan="5" class="empty">No model calls recorded.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

@@ -1,10 +1,15 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% block body %}<h1>Approvals</h1>
-{% for a in approvals %}<section><h2>{{ a.data.action }} on {{ a.data.target }} <span class="badge">{{ a.status }}</span></h2>
-<p><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a>{% if a.status == 'pending' %}, times out in {{ [0, (a.expires - now)|round|int]|max }} s (a timeout is a deny){% else %}, {{ a.decided_by }} via {{ a.channel }}{% endif %}</p>
-{% if a.status == 'pending' %}<p><strong>Dry run:</strong> {{ a.data.dry_run }}</p><ul>{% for r in a.data.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
-<p class="muted">Evidence:</p><ul>{% for e in a.data.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
-{% if a.data.untrusted %}<p class="bad">Untrusted content detected in the evidence.</p>{% endif %}
-{% if writer %}{% for kind, label in [('approve','Approve'),('deny','Deny')] %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="approval_id" value="{{ a.id }}"><button>{{ label }}</button></form> {% endfor %}{% else %}<p class="muted">Sign in to decide.</p>{% endif %}{% endif %}
-</section>{% else %}<p class="muted">Nothing has needed approval.</p>{% endfor %}
+{% from "_parts.html" import pill, decision, page_head %}
+{% block title %}Approvals{% endblock %}
+{% block body %}
+{{ page_head('Approvals', 'Risky fixes wait here until a person decides. Silence counts as no.') }}
+{% for a in waiting %}{{ decision(a, incidents.get(a.incident_id), writer) }}
+{% else %}<div class="card empty">Nothing is waiting for you.</div>{% endfor %}
+
+{% set past = approvals|rejectattr('status', 'equalto', 'pending')|list %}
+{% if past %}<h2>Earlier decisions</h2>
+<div class="card scroll"><table><thead><tr><th>Fix</th><th>Decision</th><th>By</th><th>Via</th><th>Incident</th></tr></thead><tbody>
+{% for a in past %}<tr><td>{{ words.action(a.data.action, a.data.target) }}</td>
+<td>{{ pill(a.status|replace('_',' ')|capitalize, {'approved':'good','denied':'neutral','timed_out':'warning'}.get(a.status,'neutral')) }}</td>
+<td>{{ a.decided_by }}</td><td>{{ a.channel }}</td><td><a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a></td></tr>{% endfor %}</tbody></table></div>{% endif %}
 {% endblock %}

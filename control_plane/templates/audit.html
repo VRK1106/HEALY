@@ -1,7 +1,17 @@
 {% extends "base.html" %}
-{% block body %}<h1>Actions &amp; audit</h1>
-<form method="get"><label>Actor <select name="actor">{% for a in ['', 'sentinel', 'llm', 'human'] %}<option value="{{ a }}" {% if a == actor %}selected{% endif %}>{{ a or 'all' }}</option>{% endfor %}</select></label> <button>Filter</button> <button name="check" value="true">Verify hash chain</button></form>
-{% if chain %}<p class="{{ 'ok' if chain.ok else 'bad' }}" role="status">{{ 'Chain intact' if chain.ok else 'CHAIN BROKEN' }}: {{ chain.detail }}</p>{% endif %}
-<table><tr><th>#</th><th>UTC</th><th>Incident</th><th>Event</th><th>Actor</th><th>Detail</th><th>Hash</th></tr>
-{% for e in events %}<tr><td>{{ e.id }}</td><td>{{ e.ts|clock }}</td><td>{% if e.incident_id != '-' %}<a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% endif %}</td><td>{{ e.type }}</td><td>{{ e.actor }}</td><td>{{ (e.payload_json|fromjson).get('summary','') }}</td><td class="chip">{{ e.hash[:10] }}</td></tr>{% endfor %}</table>
+{% from "_parts.html" import pill, page_head %}
+{% block title %}Activity log{% endblock %}
+{% block body %}
+{{ page_head('Activity log', 'Everything that was detected, decided and done. Each entry is sealed to the one before it, so edits can be detected.') }}
+<form class="card filters" method="get">
+  <label for="actor">Who</label>
+  <select id="actor" name="actor">{% for a, label in [('','Everyone'),('sentinel','Sentinel'),('llm','A language model'),('human','A person')] %}<option value="{{ a }}" {% if a == actor %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <button class="btn">Show</button>
+  <button class="btn primary" name="check" value="true">Verify hash chain</button>
+</form>
+{% if chain %}<p class="alert tone-{{ 'good' if chain.ok else 'critical' }}" role="status"><strong>{{ 'Chain intact' if chain.ok else 'CHAIN BROKEN' }}.</strong> {{ chain.detail }}</p>{% endif %}
+<div class="card scroll"><table><thead><tr><th>Time (UTC)</th><th>What happened</th><th>Detail</th><th>Who</th><th>Incident</th><th>Seal</th></tr></thead><tbody>
+{% for e in events %}{% set kind = words.event(e.type) %}<tr><td class="num">{{ e.ts|clock }}</td><td>{{ pill(kind.label, kind.tone) }}</td><td>{{ words.plain((e.payload_json|fromjson).get('summary','')) }}</td><td>{{ e.actor }}</td>
+<td>{% if e.incident_id != '-' %}<a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% else %}-{% endif %}</td><td><span class="chip" title="Entry {{ e.id }}">{{ e.hash[:10] }}</span></td></tr>
+{% else %}<tr><td colspan="6" class="empty">No entries.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

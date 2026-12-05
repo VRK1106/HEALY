@@ -22,7 +22,7 @@ from sentinel.audit.events import verify_rows
 from sentinel.kb.stats import preference_pairs, table
 from sentinel.notify.telegram_bot import Telegram
 
-from . import charts
+from . import charts, words
 from .db import Database
 from .watchdog import SILENCE_S, Watchdog
 
@@ -75,8 +75,8 @@ def create_app(db: Database | None = None, token: str | None = None, notifier=No
     app.state.db, app.state.watchdog = db, watchdog
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     pages = Jinja2Templates(directory=ROOT / "templates")
-    pages.env.globals.update(sparkline=charts.sparkline, latency_chart=charts.latency_chart,
-                             topology=charts.topology)
+    pages.env.globals.update(trend=charts.trend, latency_chart=charts.latency_chart,
+                             topology=charts.topology, words=words, now=time.time)
     pages.env.filters["clock"] = lambda ts: time.strftime("%H:%M:%S", time.gmtime(ts)) if ts else "-"
     pages.env.filters["fromjson"] = json.loads
 
@@ -239,15 +239,22 @@ def create_app(db: Database | None = None, token: str | None = None, notifier=No
 
     # ------------------------------------------------------------ dashboard
     def page(request: Request, name: str, **data):
+        waiting = [a for a in approvals() if a["status"] == "pending"]
         return pages.TemplateResponse(request, name, {"health": health(), "writer": signed_in(request),
-                                                      "read_only": not token, **data})
+                                                      "read_only": not token, "waiting": waiting, **data})
 
     @app.get("/", response_class=HTMLResponse)
     def overview(request: Request):
-        open_ones = sorted((i for i in incidents() if i.get("phase") in ("active", "held")),
-                           key=lambda i: -i.get("priority", 0))
-        return page(request, "overview.html", incidents=open_ones, quarantine=[
-            name for name, s in (snapshot().get("services") or {}).items() if s.get("quarantined")])
+        everything = incidents()
+        open_ones = sorted((i for i in everything if i.get("phase") in ("active", "held")),
+                           key=lambda i: (i.get("phase") != "active", -i.get("priority", 0)))
+        fixed = [i for i in everything if i.get("status") == "RESOLVED"]
+        times = sorted(t for i in fixed if (t := words.elapsed(i, "resolved")) is not None)
+        return page(request, "overview.html", incidents=open_ones, total=len(everything), resolved=len(fixed),
+                    median_fix=times[len(times) // 2] if times else None,
+                    recent=[e for e in events(limit=60)[::-1] if e["type"] != "ANOMALY_DETECTED"][:12],
+                    approvals=approvals(), quarantine=[
+                        name for name, s in (snapshot().get("services") or {}).items() if s.get("quarantined")])
 
     @app.get("/incidents", response_class=HTMLResponse)
     def incident_list(request: Request):
@@ -272,7 +279,8 @@ def create_app(db: Database | None = None, token: str | None = None, notifier=No
 
     @app.get("/approvals", response_class=HTMLResponse)
     def approval_page(request: Request):
-        return page(request, "approvals.html", approvals=approvals(), now=time.time())
+        return page(request, "approvals.html", approvals=approvals(),
+                    incidents={i["id"]: i for i in incidents()})
 
     @app.get("/knowledge", response_class=HTMLResponse)
     def knowledge_page(request: Request, q: str = ""):

@@ -1,0 +1,33 @@
+{% macro pill(label, tone) %}<span class="pill tone-{{ tone }}"><span class="dot {{ tone }}"></span>{{ label }}</span>{% endmacro %}
+
+{% macro page_head(title, lead) %}<div class="page-head"><h1>{{ title }}</h1><p class="lead">{{ lead }}</p></div>{% endmacro %}
+
+{% macro stepper(items) %}<ol class="steps" aria-label="Progress of this incident">
+{% for s in items %}<li class="{{ s.kind }}{% if s.kind in ('current', 'end') %} tone-{{ s.tone }}{% endif %}" {% if s.kind in ('current', 'end') %}aria-current="step"{% endif %}><span>{{ s.label }}</span>{% if s.kind == 'skipped' %}<em>not needed</em>{% endif %}</li>{% endfor %}
+</ol>{% endmacro %}
+
+{% macro command(kind, label, style, writer, fields={}) %}{% if writer %}<form class="inline" method="post" action="/ui/command"><input type="hidden" name="kind" value="{{ kind }}">{% for name, value in fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="btn {{ style }}">{{ label }}</button></form>{% endif %}{% endmacro %}
+
+{% macro decision(a, incident, writer) %}{% set d = a.data %}
+<article class="card decision">
+  <header><div><p class="muted small">{% if incident %}{{ words.headline(incident) }} · {% endif %}<a href="/incidents/{{ a.incident_id }}">{{ a.incident_id }}</a></p>
+  <h2>{{ words.action(d.action, d.target) }}?</h2></div>
+  <p class="countdown">{{ words.duration(a.expires - now()) }}<span class="muted small">left to answer</span></p></header>
+  <div class="cols">
+    <section><h3>If you approve</h3><p>{{ d.dry_run }}</p>
+      <h3>If you deny or do not answer</h3><p>{% if d.action == 'quarantine' %}The service stays connected and the incident is handed to a person.{% else %}This fix is skipped. Sentinel moves to the next option, if there is one.{% endif %}</p></section>
+    <section><h3>Why it needs you{% if d.score is not none and d.score is defined %}: risk {{ d.score }}, limit 3{% endif %}</h3>
+      <ul class="plain">{% for r in d.reasons %}<li>{{ words.plain(r) }}</li>{% endfor %}</ul>
+      <h3>What Sentinel saw</h3><ul class="plain">{% for e in d.evidence %}<li>{{ e }}</li>{% endfor %}</ul></section>
+  </div>
+  {% if d.untrusted %}<p class="alert tone-critical">The logs contain text that looks like planted instructions. Read the evidence carefully.</p>{% endif %}
+  <footer>{% if writer %}{{ command('approve', 'Approve this fix', 'primary', writer, {'approval_id': a.id}) }}{{ command('deny', 'Deny', '', writer, {'approval_id': a.id}) }}
+  {% else %}<p class="muted">Sign in with the operator token to decide.</p>{% endif %}</footer>
+</article>{% endmacro %}
+
+{% macro feed(events) %}<ol class="feed">
+{% for e in events %}{% set kind = words.event(e.type) %}<li class="tone-{{ kind.tone }}"><span class="dot {{ kind.tone }}"></span>
+<div><p><strong>{{ kind.label }}</strong> <span class="muted small">{{ e.ts|clock }} UTC · {{ e.actor }}{% if e.incident_id != '-' %} · <a href="/incidents/{{ e.incident_id }}">{{ e.incident_id }}</a>{% endif %}</span></p>
+<p class="detail">{{ words.plain((e.payload_json|fromjson).get('summary','')) }}</p></div></li>
+{% else %}<li class="empty">Nothing has happened yet.</li>{% endfor %}
+</ol>{% endmacro %}

@@ -1,10 +1,21 @@
 {% set refresh = true %}{% extends "base.html" %}
-{% block body %}<h1>Incidents</h1>
-<table><tr><th>Incident</th><th>Severity</th><th>Services</th><th>Status</th><th>Time to classify</th><th>Time to resolve</th><th>Attempts</th><th>Alerts compressed</th></tr>
-{% for i in incidents %}{% set t = i.get('timings') or {} %}<tr><td><a href="/incidents/{{ i.id }}">{{ i.id }}</a><br><span class="muted">{{ i.opened|clock }} UTC</span></td>
-<td class="{{ i.severity }}">{{ i.severity }}</td><td>{{ i.services|join(', ') }}</td><td>{{ i.status }}</td>
-<td>{% if t.classified and t.detected %}{{ (t.classified - t.detected)|round|int }} s after detection{% else %}-{% endif %}</td>
-<td>{% if t.resolved and t.detected %}{{ (t.resolved - t.detected)|round|int }} s after detection{% else %}-{% endif %}</td>
-<td>{{ i.get('attempts_log', [])|length }}</td><td>{{ i.raw_alerts }} &rarr; 1</td></tr>
-{% else %}<tr><td colspan="8" class="muted">No incidents yet.</td></tr>{% endfor %}</table>
+{% from "_parts.html" import pill, page_head %}
+{% block title %}Incidents{% endblock %}
+{% block body %}
+{{ page_head('Incidents', 'Every problem Sentinel has opened, newest first. Select one to see what it saw and did.') }}
+{% for i in incidents %}{% set st = words.status(i.status) %}
+<article class="card listing">
+  <header><h2><a href="/incidents/{{ i.id }}">{{ words.headline(i) }}</a></h2>{{ pill(st.label, st.tone) }}</header>
+  <p>{{ words.story(i) }}</p>
+  <dl class="inline-facts">
+    <div><dt>Incident</dt><dd>{{ i.id }}</dd></div>
+    <div><dt>Started</dt><dd>{{ i.opened|clock }} UTC</dd></div>
+    <div><dt>Severity</dt><dd>{{ i.severity|capitalize }}</dd></div>
+    <div><dt>Services affected</dt><dd>{{ i.services|join(', ') }}</dd></div>
+    <div><dt>Time to resolve</dt><dd>{{ words.duration(words.elapsed(i, 'resolved')) }}</dd></div>
+    <div><dt>Fixes tried</dt><dd>{{ i.get('attempts_log', [])|length }}</dd></div>
+    <div><dt>Alerts grouped</dt><dd>{{ i.raw_alerts }} into 1</dd></div>
+  </dl>
+</article>
+{% else %}<div class="card empty">No incidents yet. When something goes wrong it appears here.</div>{% endfor %}
 {% endblock %}
